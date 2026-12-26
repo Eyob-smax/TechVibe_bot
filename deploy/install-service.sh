@@ -17,7 +17,7 @@ chmod 600 .env
 npm run build
 
 mkdir -p "$units"
-sed -e "s|@DIR@|$dir|" -e "s|@NODE@|$(command -v node)|" \
+sed -e "s|@DIR@|$dir|" -e "s|@NODE@|$(node -p 'process.execPath')|" \
   deploy/techvibe-bot.service > "$units/techvibe-bot.service"
 
 # Lingering starts user services at boot instead of at first login.

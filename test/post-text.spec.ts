@@ -15,7 +15,7 @@ const FOOTER = '\n\n@devwitheyob\n#TechVibe';
 const covered = (r: { text: string; entities: TextEntity[] }, type: string) =>
   r.entities
     .filter((e) => e.type === type)
-    .map((e) => r.text.substr(e.offset, e.length));
+    .map((e) => r.text.slice(e.offset, e.offset + e.length));
 
 describe('tagging', () => {
   it('adds the footer to a post without tags', () => {
@@ -56,6 +56,13 @@ describe('tagging', () => {
     const text = 'Look:\n@Injectable\nclass A {}';
     const pre = [{ type: 'pre', offset: 6, length: 22 }];
     expect(tag(text, pre).text).toBe(`${text}${FOOTER}`);
+  });
+
+  it('keeps opaque entities containing a matching tag on the same line', () => {
+    const text = '#Rust #Rust';
+    const code = [{ type: 'code', offset: 0, length: 5 }];
+    expect(tag(text, code).text).toBe(`#Rust #Rust${FOOTER}`);
+    expect(covered(tag(text, code), 'code')).toEqual(['#Rust']);
   });
 
   it('reads tags in other scripts', () => {

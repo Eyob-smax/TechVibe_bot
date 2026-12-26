@@ -143,7 +143,13 @@ export function parsePost(
       const onLine = tags.filter(
         ({ start }) => start >= lineStart && start < lineEnd,
       );
-      const leftover = onLine.reduce((s, { tag }) => s.replace(tag, ''), line);
+      let cursor = 0;
+      let leftover = '';
+      for (const { start, end } of onLine) {
+        leftover += line.slice(cursor, start - lineStart);
+        cursor = end - lineStart;
+      }
+      leftover += line.slice(cursor);
       if (onLine.length > 0 && leftover.trim() === '') {
         dropRange(lineStart, Math.min(lineEnd + 1, text.length));
         lifted.push(...onLine.map((t) => t.tag).filter((t) => !isControl(t)));
@@ -199,7 +205,7 @@ export function reattachEntities(
   let cursor = 0;
   const entities: TextEntity[] = [];
   for (const entity of [...from.entities].sort((a, b) => a.offset - b.offset)) {
-    const words = from.text.substr(entity.offset, entity.length);
+    const words = from.text.slice(entity.offset, entity.offset + entity.length);
     const ahead = newText.indexOf(words, cursor);
     const offset = ahead !== -1 ? ahead : newText.indexOf(words);
     if (offset === -1) continue;

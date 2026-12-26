@@ -17,6 +17,7 @@ import { AiService } from '../ai/ai.service.js';
 
 const MAX_TEXT_LENGTH = 4096;
 const MAX_CAPTION_LENGTH = 1024;
+const MAX_SUGGESTIONS = 50;
 const CAPTIONED_MEDIA = [
   'photo',
   'video',
@@ -47,6 +48,8 @@ interface GrammarSuggestion {
   chatId: number;
   isCaption: boolean;
   content: FormattedText;
+  linkPreviewOptions?: object;
+  replyMarkup?: object;
 }
 
 const errorMessage = (error: unknown) =>
@@ -102,7 +105,7 @@ export class BotService implements OnModuleInit {
     await this.attempt('tagging the post', () =>
       this.tagPost(post, original, parsed),
     );
-    if (parsed.wantsGrammar && parsed.body.text) {
+    if (parsed.wantsGrammar && parsed.body.text && !this.isForwarded(post)) {
       await this.attempt('suggesting a grammar fix', () =>
         this.suggestGrammar(post, parsed),
       );
@@ -134,6 +137,10 @@ export class BotService implements OnModuleInit {
         messageId,
         suggestion.isCaption,
         suggestion.content,
+        {
+          link_preview_options: suggestion.linkPreviewOptions,
+          reply_markup: suggestion.replyMarkup,
+        },
       );
     } catch (error) {
       // Kept in the map, so the button can be pressed again.
@@ -143,6 +150,10 @@ export class BotService implements OnModuleInit {
     }
     this.suggestions.delete(messageId);
     await ctx.answerCbQuery('Posted successfully!');
+  }
+
+  private isForwarded(post: ChannelPost): boolean {
+    return Boolean(post.forward_origin || post.forward_date);
   }
 
   private isOwnChannel(post: ChannelPost): boolean {
@@ -180,7 +191,7 @@ export class BotService implements OnModuleInit {
     if (tagged.text === original || !tagged.text) return;
 
     // Telegram never allows a forwarded message to be edited.
-    if (post.forward_origin || post.forward_date) return;
+    if (this.isForwarded(post)) return;
 
     const isCaption = post.text === undefined;
     const limit = isCaption ? MAX_CAPTION_LENGTH : MAX_TEXT_LENGTH;
@@ -213,10 +224,20 @@ export class BotService implements OnModuleInit {
       return;
     }
 
+    if (
+      this.suggestions.size >= MAX_SUGGESTIONS &&
+      !this.suggestions.has(post.message_id)
+    ) {
+      const oldest = this.suggestions.keys().next();
+      if (!oldest.done) this.suggestions.delete(oldest.value);
+    }
+
     this.suggestions.set(post.message_id, {
       chatId: post.chat.id,
       isCaption,
       content,
+      linkPreviewOptions: post.link_preview_options,
+      replyMarkup: post.reply_markup,
     });
     await this.notifyAdmin(
       `✍️ Suggested grammar fix for ${this.linkTo(post)}:`,
@@ -234,7 +255,7 @@ export class BotService implements OnModuleInit {
     messageId: number,
     isCaption: boolean,
     { text, entities }: FormattedText,
-    post?: ChannelPost,
+    post?: Pick<ChannelPost, 'link_preview_options' | 'reply_markup'>,
   ) {
     // Telegram drops buttons and preview settings that an edit leaves out.
     const markup = post?.reply_markup

@@ -1,5 +1,7 @@
 [Unit]
 Description=TechVibe Telegram bot
+Wants=network-online.target
+After=network-online.target
 # Never give up: at boot the network can take a while to appear.
 StartLimitIntervalSec=0
 
