@@ -1,3 +1,5 @@
+import { setDefaultResultOrder } from 'node:dns';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { getBotToken } from 'nestjs-telegraf';
@@ -9,6 +11,11 @@ const EXIT_BAD_CONFIG = 78;
 const EXIT_RETRY = 1;
 
 const logger = new Logger('Main');
+
+// Node allows each address of a host 250 ms, less than a distant server needs,
+// and then hangs on the last one: often IPv6, which many networks cannot reach.
+setDefaultResultOrder('ipv4first');
+setDefaultAutoSelectFamilyAttemptTimeout(5000);
 
 const problems = loadEnv();
 if (problems.length > 0) {

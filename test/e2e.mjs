@@ -161,6 +161,10 @@ try {
     GOOGLE_AI_API_KEY: 'k',
     ADMIN_API_KEY: 'secret',
     PORT: '19500',
+    // Set but empty, so the real values in .env are not picked up.
+    NEWS_API_KEY: '',
+    EMAIL_USER: '',
+    EMAIL_PASS: '',
   };
   const checks = {
     'an article is saved, dated and tagged': async () => {
