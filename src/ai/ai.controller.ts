@@ -26,13 +26,12 @@ export class AiController {
 
     return this.aiService.streamResponse(topic).pipe(
       map((chunk) => {
-        console.log(`Sending chunk: ${chunk.data}`);
         return {
           event: 'message',
           data: chunk.data,
         };
       }),
-      catchError((err) => {
+      catchError((err: Error) => {
         this.logger.error(
           `Stream error for topic "${topic}": ${err.message}`,
           err.stack,

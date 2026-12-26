@@ -1,39 +1,38 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import GNews from '@gnews-io/gnews-io-js';
-import { formatDailyTechNews } from '../bot/utils/uitls.js';
+import {
+  CHANNEL_MENTION,
+  CHANNEL_TAG,
+  escapeHtml,
+} from '../bot/utils/post-text.js';
 
 @Injectable()
 export class NewsService {
-  private newsApi?: string;
+  private readonly logger = new Logger(NewsService.name);
 
-  constructor(private readonly config: ConfigService) {
-    this.newsApi = this.config.get<string>('NEWS_API_KEY');
-  }
+  constructor(private readonly config: ConfigService) {}
 
-  async getDailyArticles(keyterm: string): Promise<string[]> {
+  /** The latest article on a topic, as Telegram-flavoured HTML. */
+  async findArticles(topic: string): Promise<string[]> {
     try {
-      if (!this.newsApi) {
-        throw new Error('No news API key was found!');
-      }
-
-      const client = new GNews(this.newsApi);
-      const topHeadlines = await client.search(keyterm, {
+      const client = new GNews(this.config.getOrThrow<string>('NEWS_API_KEY'));
+      const { articles } = await client.search(topic, {
         page: 1,
         max: 1,
         lang: 'en',
         sortby: 'date',
       });
-      const mappedHeadlines = topHeadlines.articles.map((article) => ({
-        title: article.title,
-        description: article.description,
-        source_url: article.url,
-      }));
-      const formatted = formatDailyTechNews(mappedHeadlines);
-      return formatted;
-    } catch (err) {
-      console.error('Error fetching news:', err);
-      throw new Error('Error fetching news: ' + err.message);
+      return articles.map(
+        ({ title, description, url }) =>
+          `<b>${escapeHtml(title?.trim() ?? '')}</b>\n\n` +
+          `${escapeHtml(description?.trim() ?? '')}\n\n` +
+          `<a href="${escapeHtml(url?.trim() ?? '')}"><b>Read more</b></a>\n\n` +
+          `<b>${CHANNEL_MENTION}</b>\n${CHANNEL_TAG}`,
+      );
+    } catch (error) {
+      this.logger.error(`News lookup failed: ${(error as Error).message}`);
+      throw error;
     }
   }
 }

@@ -1,33 +1,27 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TelegrafModule } from 'nestjs-telegraf';
 import { BotModule } from './bot/bot.module.js';
 import { EmailModule } from './email_service/email_service.module.js';
-import { TelegrafModule } from 'nestjs-telegraf';
 import { DatabaseModule } from './database/database.module.js';
 import { NewsModule } from './news/news.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { MessageModule } from './message/message.module.js';
-import dotenv from 'dotenv';
-
-dotenv.config({
-  path: '../../.env',
-});
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      cache: true,
-      envFilePath: '.env',
-      isGlobal: true,
-    }),
+    ConfigModule.forRoot({ cache: true, isGlobal: true }),
     TelegrafModule.forRootAsync({
       useFactory: (config: ConfigService) => {
-        const token = config.get<string>('BOT_TOKEN');
-        if (!token) {
-          throw new Error("can't connect to the bot!");
-        }
-        return { token };
+        const apiRoot = config.get<string>('TELEGRAM_API_ROOT');
+        return {
+          token: config.getOrThrow<string>('BOT_TOKEN'),
+          options: apiRoot ? { telegram: { apiRoot } } : {},
+          // main.ts launches the bot. Left to the library, the launch promise
+          // is dropped and any failure kills the process with no explanation.
+          launchOptions: false as const,
+        };
       },
       inject: [ConfigService],
     }),
