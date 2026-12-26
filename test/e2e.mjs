@@ -65,6 +65,11 @@ const post = (message_id, extra) =>
     update_id: updateId++,
     channel_post: { message_id, date: 1782000000, chat: CHANNEL, ...extra },
   });
+const edited = (message_id, text) =>
+  queue.push({
+    update_id: updateId++,
+    edited_channel_post: { message_id, date: 1782000000, chat: CHANNEL, text },
+  });
 const callback = (from, data) =>
   queue.push({
     update_id: updateId++,
@@ -184,6 +189,70 @@ try {
       post(10, { text: 'Read this\n\n#ArticleOfTheDay #Rust' });
       await settle();
       assert.equal(sql('SELECT count(*) FROM "Post"'), '1');
+    },
+    'the same article under a new link is not saved again': async () => {
+      post(11, { text: 'Read this\n\n#ArticleOfTheDay #Rust' });
+      const calls = await settle();
+      assert.ok(calls.some((c) => /already in your journal/.test(c.text)));
+      assert.equal(sql('SELECT count(*) FROM "Post"'), '1');
+    },
+    'editing a saved post updates the journal, not the channel': async () => {
+      edited(10, 'Read that\n\n@devwitheyob\n#TechVibe #ArticleOfTheDay #Go');
+      const calls = await settle();
+      assert.deepEqual(
+        calls.map((c) => c.method),
+        ['sendMessage'],
+      );
+      assert.equal(sql('SELECT post FROM "Post"'), 'Read that');
+      assert.equal(
+        sql(
+          'SELECT string_agg(tag, \' \' ORDER BY tag) FROM "PostTag" JOIN "Tag" ON id = "tagId"',
+        ),
+        '#ArticleOfTheDay #Go',
+      );
+      // The same text again, and a post that was never saved, change nothing.
+      edited(10, 'Read that\n\n@devwitheyob\n#TechVibe #ArticleOfTheDay #Go');
+      edited(99, 'Never saved');
+      assert.deepEqual(await settle(), []);
+    },
+    'topics are picked, and the admin is told which': async () => {
+      post(12, { text: 'Redis is fast' });
+      const calls = await settle();
+      assert.equal(
+        calls[0].text,
+        'Redis is fast\n\n@devwitheyob\n#TechVibe #Redis',
+      );
+      assert.match(calls[1].text, /Topics I picked: #Redis/);
+    },
+    'picked topics give way when the caption is nearly full': async () => {
+      const caption = 'Redis '.padEnd(1024 - 26, 'x');
+      post(13, { photo: [], caption });
+      const calls = await settle();
+      assert.equal(calls[0].caption, `${caption}\n\n@devwitheyob\n#TechVibe`);
+    },
+    'a post with a key is held back and reported without the key': async () => {
+      const key = 'ghp_' + 'a1'.repeat(18);
+      post(14, { text: `Article of the day\n${key}\n#gupdate` });
+      const calls = await settle();
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].chat_id, ADMIN);
+      assert.match(calls[0].text, /a GitHub token/);
+      assert.ok(!calls[0].text.includes(key));
+      assert.equal(sql('SELECT count(*) FROM "Post"'), '1');
+    },
+    '/rules explains the rules': async () => {
+      queue.push({
+        update_id: updateId++,
+        message: {
+          message_id: 2,
+          date: 1782000000,
+          chat: { id: 5, type: 'private' },
+          from: { id: 5 },
+          text: '/rules',
+          entities: [{ type: 'bot_command', offset: 0, length: 6 }],
+        },
+      });
+      assert.match((await settle())[0].text, /#gupdate/);
     },
     'other channels, albums, polls and forwards are not edited': async () => {
       post(20, { text: 'x', chat: { id: -9, type: 'channel', username: 'z' } });

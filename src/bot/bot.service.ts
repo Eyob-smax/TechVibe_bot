@@ -12,6 +12,7 @@ import {
   TextEntity,
   withFooter,
 } from './utils/post-text.js';
+import { findSecret } from './utils/post-rules.js';
 import { PostsService } from '../posts/posts.service.js';
 import { AiService } from '../ai/ai.service.js';
 
@@ -79,13 +80,7 @@ export class BotService implements OnModuleInit {
 
   async onChannelPost(ctx: Context) {
     const post = ctx.channelPost as unknown as ChannelPost | undefined;
-    if (!post) return;
-
-    // The bot can be added to any channel; it must only ever edit this one.
-    if (!this.isOwnChannel(post)) {
-      this.logger.warn(`Ignored a post from another channel (${post.chat.id})`);
-      return;
-    }
+    if (!post || !this.isOurs(post)) return;
 
     const isText = post.text !== undefined;
     // Polls, stickers and service messages have no text that could be edited.
@@ -93,11 +88,9 @@ export class BotService implements OnModuleInit {
     // An album shows its caption only while exactly one item has one.
     if (post.media_group_id && !post.caption) return;
 
-    const original = post.text ?? post.caption ?? '';
-    const parsed = parsePost(
-      original,
-      post.entities ?? post.caption_entities ?? [],
-    );
+    const { original, parsed } = this.read(post);
+    // Stop here: saving, tagging or a grammar check would spread it further.
+    if (await this.warnAboutSecret(post, original)) return;
 
     // Independent steps: a database outage must not stop the tagging, and a
     // Telegram refusal must not lose the journal entry.
@@ -110,6 +103,56 @@ export class BotService implements OnModuleInit {
         this.suggestGrammar(post, parsed),
       );
     }
+  }
+
+  /**
+   * Keeps the journal in step with a post that was edited on the channel.
+   *
+   * Never edits the post back: whoever changed it by hand meant it that way.
+   */
+  async onEditedChannelPost(ctx: Context) {
+    const post = ctx.editedChannelPost as unknown as ChannelPost | undefined;
+    if (!post || !this.isOurs(post)) return;
+
+    const { original, parsed } = this.read(post);
+    if (!parsed.body.text) return;
+    if (await this.warnAboutSecret(post, original)) return;
+
+    await this.attempt('updating the journal', async () => {
+      const link = this.linkTo(post);
+      const updated = await this.posts.updateSavedPost(
+        link,
+        parsed.body.text,
+        parsed.topics,
+      );
+      if (updated)
+        await this.notifyAdmin(`📝 Updated in your journal: ${link}`);
+    });
+  }
+
+  private read(post: ChannelPost) {
+    const original = post.text ?? post.caption ?? '';
+    const entities = post.entities ?? post.caption_entities ?? [];
+    return { original, parsed: parsePost(original, entities) };
+  }
+
+  private async warnAboutSecret(
+    post: ChannelPost,
+    text: string,
+  ): Promise<boolean> {
+    const secret = findSecret(text);
+    if (!secret) return false;
+    await this.notifyAdmin(
+      `🔑 This post seems to contain ${secret}: ${this.linkTo(post)}\nDelete the post and replace the key: people may already have seen it. I did not save or change the post.`,
+    );
+    return true;
+  }
+
+  /** The bot can be added to any channel; it must only ever act on this one. */
+  private isOurs(post: ChannelPost): boolean {
+    if (this.isOwnChannel(post)) return true;
+    this.logger.warn(`Ignored a post from another channel (${post.chat.id})`);
+    return false;
   }
 
   async handleCallbackQuery(ctx: Context) {
@@ -170,14 +213,20 @@ export class BotService implements OnModuleInit {
     // Telegram sends seconds, Date expects milliseconds.
     const date = new Date(post.date * 1000);
     const link = this.linkTo(post);
-    const saved = await this.posts.saveNewPost({
+    const result = await this.posts.saveNewPost({
       post: parsed.body.text,
       tags: parsed.topics,
       date,
       date_string: date.toDateString(),
       post_link: link,
     });
-    if (saved) await this.notifyAdmin(`✅ Saved to your journal: ${link}`);
+    if (result === 'saved') {
+      await this.notifyAdmin(`✅ Saved to your journal: ${link}`);
+    } else if (result === 'repeat') {
+      await this.notifyAdmin(
+        `♻️ Not saved, this article is already in your journal: ${link}`,
+      );
+    }
   }
 
   private async tagPost(
@@ -185,16 +234,23 @@ export class BotService implements OnModuleInit {
     original: string,
     parsed: ParsedPost,
   ) {
-    const tagged = parsed.noTag
+    const isCaption = post.text === undefined;
+    const limit = isCaption ? MAX_CAPTION_LENGTH : MAX_TEXT_LENGTH;
+    let suggested = parsed.noTag ? [] : parsed.suggestedTags;
+    let tagged = parsed.noTag
       ? parsed.body
       : withFooter(parsed.body, parsed.footerTags);
+    if (tagged.text.length > limit && suggested.length > 0) {
+      // The bot's own ideas are the first thing to give up for space.
+      const chosen = parsed.footerTags.filter((t) => !suggested.includes(t));
+      tagged = withFooter(parsed.body, chosen);
+      suggested = [];
+    }
     if (tagged.text === original || !tagged.text) return;
 
     // Telegram never allows a forwarded message to be edited.
     if (this.isForwarded(post)) return;
 
-    const isCaption = post.text === undefined;
-    const limit = isCaption ? MAX_CAPTION_LENGTH : MAX_TEXT_LENGTH;
     if (tagged.text.length > limit) {
       await this.notifyAdmin(
         `⚠️ Not tagged, it would go over Telegram's ${limit}-character limit: ${this.linkTo(post)}`,
@@ -203,7 +259,12 @@ export class BotService implements OnModuleInit {
     }
 
     await this.editPost(post.chat.id, post.message_id, isCaption, tagged, post);
-    await this.notifyAdmin(`🏷️ Tagged your post: ${this.linkTo(post)}`);
+    const picked = suggested.length
+      ? `\nTopics I picked: ${suggested.join(' ')}`
+      : '';
+    await this.notifyAdmin(
+      `🏷️ Tagged your post: ${this.linkTo(post)}${picked}`,
+    );
   }
 
   private async suggestGrammar(post: ChannelPost, parsed: ParsedPost) {

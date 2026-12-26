@@ -1,11 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import GNews from '@gnews-io/gnews-io-js';
-import {
-  CHANNEL_MENTION,
-  CHANNEL_TAG,
-  escapeHtml,
-} from '../bot/utils/post-text.js';
+import { CHANNEL_MENTION, escapeHtml } from '../bot/utils/post-text.js';
+import { CHANNEL_TAG } from '../bot/utils/post-rules.js';
 
 @Injectable()
 export class NewsService {

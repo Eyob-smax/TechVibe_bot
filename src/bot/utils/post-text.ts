@@ -6,6 +6,14 @@
  * not also move the entities puts the formatting on the wrong words.
  */
 
+import {
+  ARTICLE_TAG,
+  CHANNEL_TAG,
+  correctTag,
+  isArticle,
+  suggestTopics,
+} from './post-rules.js';
+
 export interface TextEntity {
   type: string;
   offset: number;
@@ -21,8 +29,10 @@ export interface FormattedText {
 export interface ParsedPost {
   /** The post without control tags or lines made only of tags. */
   body: FormattedText;
-  /** Tags lifted out of the body, to be written back in the footer. */
+  /** Tags lifted out of the body or chosen by the bot, for the footer. */
   footerTags: string[];
+  /** The ones among them that the bot chose from the text. */
+  suggestedTags: string[];
   /** Hashtags to store with the post, wherever they appeared. */
   topics: string[];
   skip: boolean;
@@ -32,12 +42,8 @@ export interface ParsedPost {
 }
 
 export const CHANNEL_MENTION = '@devwitheyob';
-export const CHANNEL_TAG = '#TechVibe';
-export const ARTICLE_TAG = '#ArticleOfTheDay';
 
 const CONTROL_TAGS = ['#skip', '#save', '#gupdate', '#notag'];
-/** Present on every post, so worthless as journal topics. */
-const BRANDING_TAGS = [CHANNEL_TAG.toLowerCase()];
 
 /*
  * A tag must start a word: `me@example.com` and `https://x.dev/#intro` contain
@@ -74,6 +80,38 @@ function findTags(text: string, entities: TextEntity[]) {
       ({ start }) =>
         !opaque.some((e) => start >= e.offset && start < e.offset + e.length),
     );
+}
+
+/**
+ * Flags spaces at line ends and blank lines after the first one. Runs over
+ * what is left of the text, so gaps that removed lines leave behind close too.
+ */
+function flagExtraSpace(
+  text: string,
+  entities: TextEntity[],
+  drop: boolean[],
+): void {
+  const inCode = new Array<boolean>(text.length).fill(false);
+  for (const { type, offset, length } of entities) {
+    if (type === 'code' || type === 'pre') {
+      inCode.fill(true, offset, offset + length);
+    }
+  }
+
+  let atLineEnd = false;
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (drop[i]) continue;
+    if (text[i] === '\n') atLineEnd = true;
+    else if (atLineEnd && !inCode[i] && /\s/.test(text[i])) drop[i] = true;
+    else atLineEnd = false;
+  }
+
+  let newlines = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (drop[i]) continue;
+    newlines = text[i] === '\n' && !inCode[i] ? newlines + 1 : 0;
+    if (newlines > 2) drop[i] = true;
+  }
 }
 
 /** Deletes the flagged characters and moves every entity accordingly. */
@@ -158,15 +196,28 @@ export function parsePost(
     }
   }
 
+  flagExtraSpace(text, entities, drop);
+  const body = removeCharacters(text, entities, drop);
+
+  // The channel's own tag is on every post, so it is worthless as a topic.
+  const written = uniqueTags(tags.map(({ tag }) => correctTag(tag))).filter(
+    (tag) => tag.startsWith('#') && !isControl(tag) && tag !== CHANNEL_TAG,
+  );
+  const missingArticleTag =
+    isArticle(body.text) && !written.includes(ARTICLE_TAG) ? [ARTICLE_TAG] : [];
+  const suggestedTags = written.some((tag) => tag !== ARTICLE_TAG)
+    ? []
+    : suggestTopics(body.text);
+
   return {
-    body: removeCharacters(text, entities, drop),
-    footerTags: uniqueTags(lifted),
-    topics: uniqueTags(tags.map(({ tag }) => tag)).filter(
-      (tag) =>
-        tag.startsWith('#') &&
-        !isControl(tag) &&
-        !BRANDING_TAGS.includes(tag.toLowerCase()),
-    ),
+    body,
+    footerTags: uniqueTags([
+      ...missingArticleTag,
+      ...lifted.map(correctTag),
+      ...suggestedTags,
+    ]),
+    suggestedTags,
+    topics: [...missingArticleTag, ...written, ...suggestedTags],
     skip: has('#skip'),
     save: has('#save'),
     noTag,
@@ -216,8 +267,7 @@ export function reattachEntities(
 }
 
 export function shouldSavePost(post: ParsedPost): boolean {
-  const isArticle = post.topics.some((tag) => sameTag(tag, ARTICLE_TAG));
-  return post.save || (isArticle && !post.skip);
+  return post.save || (post.topics.includes(ARTICLE_TAG) && !post.skip);
 }
 
 export function escapeHtml(value: string): string {

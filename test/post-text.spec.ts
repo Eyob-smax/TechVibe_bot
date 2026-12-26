@@ -5,6 +5,7 @@ import {
   TextEntity,
   withFooter,
 } from '../src/bot/utils/post-text.js';
+import { findSecret } from '../src/bot/utils/post-rules.js';
 
 const tag = (text: string, entities: TextEntity[] = []) => {
   const post = parsePost(text, entities);
@@ -85,6 +86,92 @@ describe('tagging', () => {
     expect(covered(result, 'text_link')).toEqual(['link']);
     expect(covered(result, 'bold')).toEqual(['@devwitheyob']);
     expect(covered(result, 'hashtag')).toEqual([]);
+  });
+});
+
+describe('channel rules', () => {
+  const footerOf = (text: string) => tag(text).text.split('@devwitheyob\n')[1];
+
+  it('corrects misspelled channel tags', () => {
+    expect(footerOf('Hello\n#Techavibe #articleofday #Rust')).toBe(
+      '#TechVibe #ArticleOfTheDay #Rust',
+    );
+  });
+
+  it('recognises an article by its first line and saves it', () => {
+    const post = parsePost('Article of the Day\n\nConsistent Hashing\nA ring.');
+    expect(post.footerTags).toEqual(['#ArticleOfTheDay', '#SystemDesign']);
+    expect(shouldSavePost(post)).toBe(true);
+    expect(shouldSavePost(parsePost('Article of the day\nx #skip'))).toBe(
+      false,
+    );
+    expect(shouldSavePost(parsePost('My article of the day'))).toBe(false);
+  });
+
+  it('picks topics only when none were written', () => {
+    expect(footerOf('Redis is fast')).toBe('#TechVibe #Redis');
+    expect(footerOf('Redis is fast\n#Caching')).toBe('#TechVibe #Caching');
+    expect(footerOf('I use #Rust with Redis')).toBe('#TechVibe');
+  });
+
+  it('picks at most three, and ignores a mention in passing', () => {
+    const many = 'Docker, Redis, Kafka, Linux and GraphQL';
+    expect(parsePost(many).suggestedTags).toHaveLength(3);
+    expect(footerOf('My day\nI also opened Docker.')).toBe('#TechVibe');
+    expect(footerOf('My day\nDocker broke. I fixed Docker.')).toBe(
+      '#TechVibe #Docker',
+    );
+  });
+
+  it.each([
+    'React to this post',
+    'My car has rust',
+    'Go home early',
+    'See https://redis.io/docs',
+  ])('finds no topic in "%s"', (text) => {
+    expect(parsePost(text).suggestedTags).toEqual([]);
+  });
+
+  it('tidies space but not code, and keeps formatting in place', () => {
+    const text = 'One  \n\n\n\nTwo\n\n#Go\n\nThree\na  \n\n\nb';
+    const pre = { type: 'pre', offset: text.indexOf('a  '), length: 7 };
+    const bold = { type: 'bold', offset: text.indexOf('Three'), length: 5 };
+    const { body } = parsePost(text, [bold, pre]);
+    expect(body.text).toBe('One\n\nTwo\n\nThree\na  \n\n\nb');
+    expect(covered(body, 'bold')).toEqual(['Three']);
+    expect(covered(body, 'pre')).toEqual(['a  \n\n\nb']);
+  });
+
+  it('is stable when it reads its own work', () => {
+    const once = tag('Article of the day\n\n\nRedis tips  \nUse it.').text;
+    expect(tag(once).text).toBe(once);
+    expect(parsePost(once).body.text).toBe(
+      'Article of the day\n\nRedis tips\nUse it.',
+    );
+  });
+});
+
+describe('secrets', () => {
+  // Built from pieces, so scanners do not mistake this file for a leak.
+  it.each([
+    ['123456789:' + 'A'.repeat(35), 'a Telegram bot token'],
+    ['ghp_' + 'a1'.repeat(18), 'a GitHub token'],
+    ['AKIA' + 'ABCD1234'.repeat(2), 'an AWS access key'],
+    ['sk-' + 'proj-' + 'a1B2'.repeat(10), 'an AI provider key'],
+    ['-----BEGIN RSA ' + 'PRIVATE KEY-----', 'a private key'],
+    ['postgres://me:' + 'hunter2@db.example.com/app', 'a database password'],
+  ])('spots %s', (text, kind) => {
+    expect(findSecret(`Look: ${text} oops`)).toBe(kind);
+  });
+
+  it.each([
+    'Set BOT_TOKEN in .env',
+    'postgres://user:password@host/db',
+    'postgres://postgres:dev@localhost:5432/app',
+    'The meeting is at 10:30, id 123456789',
+    'sk-learn is a library',
+  ])('allows "%s"', (text) => {
+    expect(findSecret(text)).toBeUndefined();
   });
 });
 

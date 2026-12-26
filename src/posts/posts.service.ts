@@ -4,6 +4,11 @@ import { IPost } from '../bot/utils/types.js';
 
 const WITH_TAGS = { PostTag: { include: { Tag: true } } };
 
+const linkTags = (tags: string[]) =>
+  tags.map((tag) => ({
+    Tag: { connectOrCreate: { where: { tag }, create: { tag } } },
+  }));
+
 @Injectable()
 export class PostsService {
   constructor(private readonly databaseService: DatabaseService) {}
@@ -27,17 +32,19 @@ export class PostsService {
   }
 
   /**
-   * Stores a post, or returns false if it is already there.
+   * Stores a post, unless it is already there.
    *
    * Telegram redelivers an update when the bot stops before confirming it, so
-   * the same post can legitimately arrive twice.
+   * the same post can legitimately arrive twice ("known"). The same article
+   * published again under a new link is a "repeat".
    */
-  async saveNewPost(post: IPost): Promise<boolean> {
-    const existing = await this.databaseService.post.findFirst({
-      where: { post_link: post.post_link },
-      select: { id: true },
+  async saveNewPost(post: IPost): Promise<'saved' | 'known' | 'repeat'> {
+    const existing = await this.databaseService.post.findMany({
+      where: { OR: [{ post_link: post.post_link }, { post: post.post }] },
+      select: { post_link: true },
     });
-    if (existing) return false;
+    if (existing.some((p) => p.post_link === post.post_link)) return 'known';
+    if (existing.length > 0) return 'repeat';
 
     await this.databaseService.post.create({
       data: {
@@ -47,10 +54,35 @@ export class PostsService {
         date: post.date,
         updatedAt: new Date(),
         PostTag: {
-          create: post.tags.map((tag) => ({
-            Tag: { connectOrCreate: { where: { tag }, create: { tag } } },
-          })),
+          create: linkTags(post.tags),
         },
+      },
+    });
+    return 'saved';
+  }
+
+  /** Returns whether anything changed; posts that were never saved do not. */
+  async updateSavedPost(
+    link: string,
+    text: string,
+    tags: string[],
+  ): Promise<boolean> {
+    const saved = await this.databaseService.post.findFirst({
+      where: { post_link: link },
+      include: WITH_TAGS,
+    });
+    if (!saved) return false;
+
+    const before = saved.PostTag.map(({ Tag }) => Tag.tag).sort();
+    if (saved.post === text && before.join() === [...tags].sort().join()) {
+      return false;
+    }
+    await this.databaseService.post.update({
+      where: { id: saved.id },
+      data: {
+        post: text,
+        updatedAt: new Date(),
+        PostTag: { deleteMany: {}, create: linkTags(tags) },
       },
     });
     return true;

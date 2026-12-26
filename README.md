@@ -6,6 +6,16 @@ Looks after the [@devwitheyob](https://t.me/devwitheyob) Telegram channel. For e
 - saves articles to the database behind the portfolio's Dev Journal
 - suggests a grammar fix, which goes live only when the admin presses **Post it**
 
+It also follows these rules, which `/rules` lists in Telegram:
+
+- **Topics:** a post without topic tags gets up to three, picked from its text. A word counts when it is in the opening line or comes up more than once.
+- **Articles:** a post that starts with "Article of the day" gets `#ArticleOfTheDay` and is saved. The same text is never saved twice.
+- **Tidying:** misspelled channel tags are corrected; extra blank lines and trailing spaces go. Code blocks are left alone.
+- **Edits:** editing a saved post on the channel updates the journal.
+- **Secrets:** a post containing something like a token, private key or database password is not saved, changed or sent to Gemini. The admin gets a warning instead.
+
+The topic words, spelling corrections and secret patterns are lists in `src/bot/utils/post-rules.ts`.
+
 In a private chat, it replies to any topic with the latest news article about it.
 
 ## Tags that control the bot

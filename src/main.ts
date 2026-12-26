@@ -35,7 +35,14 @@ try {
   const bot = app.get<Telegraf>(getBotToken());
   // Resolves only when polling ends, so this is where the process waits.
   await bot.launch(
-    { allowedUpdates: ['message', 'channel_post', 'callback_query'] },
+    {
+      allowedUpdates: [
+        'message',
+        'channel_post',
+        'edited_channel_post',
+        'callback_query',
+      ],
+    },
     () => logger.log(`🤖 @${bot.botInfo?.username} is running`),
   );
 } catch (error) {
