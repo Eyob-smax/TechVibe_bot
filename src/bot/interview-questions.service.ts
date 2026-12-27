@@ -4,6 +4,8 @@ import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ReferralsService } from './referrals.service.js';
+import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
 import {
   FREE_PREVIEW_COUNT,
   parseQuestionInput,
@@ -20,6 +22,9 @@ const HTML = {
 
 const ADD_PROMPT =
   'Send a native Telegram Quiz Poll right here (make sure Quiz mode is on and pick the right answer), or paste a question in this format:\n\nQuestion text\n- Option A\n- Option B *\n> Optional explanation';
+
+const REVIEW_NOTE =
+  '\n\nSubmissions go to Eyob for verification before appearing in Interview Questions.';
 
 const { callback, url } = Markup.button;
 
@@ -43,6 +48,8 @@ export class InterviewQuestionsService {
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
     private readonly referrals: ReferralsService,
+    private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -80,6 +87,12 @@ export class InterviewQuestionsService {
       return true;
     }
 
+    if (data === 'iq:add') {
+      await ctx.answerCbQuery();
+      await this.handleAddCommand(ctx, '');
+      return true;
+    }
+
     const match = /^iq:q:(\d+)$/.exec(data);
     if (!match) {
       await ctx.answerCbQuery();
@@ -93,7 +106,10 @@ export class InterviewQuestionsService {
   async handleAddCommand(ctx: Context, args: string) {
     if (!args) {
       this.expectations.set(ctx, { kind: 'interview_question' });
-      await ctx.reply(ADD_PROMPT, {
+      const prompt = this.questions.isAdmin(ctx)
+        ? ADD_PROMPT
+        : `${ADD_PROMPT}${REVIEW_NOTE}`;
+      await ctx.reply(prompt, {
         reply_markup: {
           force_reply: true,
           input_field_placeholder: 'Paste question or send a Quiz Poll',
@@ -114,7 +130,7 @@ export class InterviewQuestionsService {
 
   async handlePoll(ctx: Context): Promise<boolean> {
     const poll = (ctx.message as { poll?: PollLike } | undefined)?.poll;
-    if (!poll || !this.questions.isAdmin(ctx)) return false;
+    if (!poll) return false;
 
     if (poll.type !== 'quiz' || poll.correct_option_id === undefined) {
       await ctx.reply(
@@ -133,7 +149,11 @@ export class InterviewQuestionsService {
       await ctx.reply(checked.error);
       return true;
     }
-    await this.createQuestion(ctx, checked.data);
+    if (this.questions.isAdmin(ctx)) {
+      await this.createQuestion(ctx, checked.data);
+    } else {
+      await this.submissions.submitQuestion(ctx, checked.data);
+    }
     return true;
   }
 
@@ -147,6 +167,9 @@ export class InterviewQuestionsService {
       const { count } = await this.database.interviewQuestion.deleteMany({
         where: { id },
       });
+      if (count > 0) {
+        this.logger.log(`[Audit] action=question.delete target=${id}`);
+      }
       await ctx.reply(
         count > 0
           ? `🗑️ Deleted interview question #${id}.`
@@ -164,7 +187,11 @@ export class InterviewQuestionsService {
       await ctx.reply(parsed.error);
       return;
     }
-    await this.createQuestion(ctx, parsed.data);
+    if (this.questions.isAdmin(ctx)) {
+      await this.createQuestion(ctx, parsed.data);
+    } else {
+      await this.submissions.submitQuestion(ctx, parsed.data);
+    }
   }
 
   private async createQuestion(
@@ -207,7 +234,15 @@ export class InterviewQuestionsService {
             ? ['', '<i>Admin: /addquestion or send a Quiz Poll</i>']
             : []),
         ].join('\n'),
-        buttons: [[url('📢 Open the channel', CHANNEL_URL)]],
+        buttons: [
+          [url('📢 Open the channel', CHANNEL_URL)],
+          [
+            callback(
+              isAdmin ? '➕ Add a question' : '➕ Suggest a question',
+              'iq:add',
+            ),
+          ],
+        ],
       };
     }
 
@@ -226,7 +261,15 @@ export class InterviewQuestionsService {
               ]
             : []),
         ].join('\n'),
-        buttons: [[callback(`▶️ Start (1 of ${total})`, 'iq:q:0')]],
+        buttons: [
+          [callback(`▶️ Start (1 of ${total})`, 'iq:q:0')],
+          [
+            callback(
+              isAdmin ? '➕ Add a question' : '➕ Suggest a question',
+              'iq:add',
+            ),
+          ],
+        ],
       };
     }
 
@@ -248,6 +291,12 @@ export class InterviewQuestionsService {
           callback(
             `🎁 Invite ${REQUIRED_INVITES} friends to unlock all`,
             'iq:lock',
+          ),
+        ],
+        [
+          callback(
+            isAdmin ? '➕ Add a question' : '➕ Suggest a question',
+            'iq:add',
           ),
         ],
       ],
@@ -308,6 +357,7 @@ export class InterviewQuestionsService {
       ...(q.explanation ? { explanation: q.explanation } : {}),
       ...Markup.inlineKeyboard(buttons),
     });
+    this.stats.trackFrom(ctx, 'quiz_played');
   }
 
   private async sendLockScreen(ctx: Context) {

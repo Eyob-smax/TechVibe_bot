@@ -9,7 +9,15 @@ export type Expected =
   | { kind: 'answer'; question: string }
   | { kind: 'change'; draft: string }
   | { kind: 'resource' }
-  | { kind: 'interview_question' };
+  | { kind: 'interview_question' }
+  | { kind: 'post_job' }
+  | { kind: 'apply_cv'; jobId: number }
+  | { kind: 'apply_note'; jobId: number; cvFileId: string; cvFileName: string }
+  | {
+      kind: 'review_comment';
+      applicationId: number;
+      decision: 'approved' | 'rejected' | 'comment';
+    };
 
 /** A change left waiting must not swallow a voice note meant as a new post. */
 const LASTS: Record<Expected['kind'], number> = {
@@ -18,6 +26,10 @@ const LASTS: Record<Expected['kind'], number> = {
   change: 10 * MINUTE,
   resource: 15 * MINUTE,
   interview_question: 15 * MINUTE,
+  post_job: 30 * MINUTE,
+  apply_cv: 30 * MINUTE,
+  apply_note: 30 * MINUTE,
+  review_comment: 30 * MINUTE,
 };
 
 /**

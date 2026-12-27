@@ -85,7 +85,9 @@ describe('resources format', () => {
     );
     expect(userScreen.text).toContain('3 curated resources');
     expect(userScreen.text).not.toContain('/addresource');
-    expect(userScreen.buttons).toHaveLength(4);
+    expect(userScreen.buttons).toHaveLength(5);
+    expect(userScreen.buttons[4][0].text).toBe('➕ Suggest a resource');
+    expect(userScreen.buttons[4][1].text).toBe('🔖 My Saved');
 
     const adminScreen = resourcesHomeScreen(
       { books: 0, videos: 0, links: 0, interview: 0 },
@@ -93,6 +95,8 @@ describe('resources format', () => {
     );
     expect(adminScreen.text).toContain('No resources added yet');
     expect(adminScreen.text).toContain('/addresource');
+    expect(adminScreen.buttons[4][0].text).toBe('➕ Add a resource');
+    expect(adminScreen.buttons[4][1].text).toBe('🔖 My Saved');
   });
 
   it('escapes HTML, shows admin ids, and paginates', () => {
@@ -104,11 +108,13 @@ describe('resources format', () => {
       note: i === 0 ? 'A & B' : null,
     }));
 
-    const page0 = resourceCategoryScreen('books', items, 0, true);
+    const page0 = resourceCategoryScreen('books', items, 0, true, new Set([1]));
     expect(page0.text).toContain(
       '[#1] <a href="https://example.com/?a=1&amp;b=2">Book &lt;1&gt;</a> — A &amp; B',
     );
-    expect(page0.buttons).toHaveLength(2);
+    expect(page0.buttons).toHaveLength(6);
+    expect(page0.buttons[0][0].text).toBe('✅ Book <1>');
+    expect(page0.buttons[0][1].text).toBe('🔖 Book <2>');
 
     const userPage1 = resourceCategoryScreen('books', items, 1, false);
     expect(userPage1.text).not.toContain('[#');

@@ -3,6 +3,9 @@ import { Context } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
+import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
+import { BookmarksService } from './bookmarks.service.js';
 import {
   normalizeCategory,
   parseResourceInput,
@@ -20,6 +23,9 @@ const HTML = {
 const ADD_PROMPT =
   'Send the resource in this format:\n\ncategory | title | url (optional) | note (optional)\n\nCategories: books, videos, links, interview\n\nExample:\nbooks | Designing Data-Intensive Applications | https://dataintensive.net | Best backend book';
 
+const REVIEW_NOTE =
+  '\n\nSubmissions go to Eyob for verification before appearing in Resources.';
+
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -31,6 +37,9 @@ export class ResourcesService {
     private readonly database: DatabaseService,
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
+    private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
+    private readonly bookmarks: BookmarksService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -49,14 +58,22 @@ export class ResourcesService {
     await ctx.answerCbQuery();
 
     if (data === 'res:here') return true;
+    if (data === 'res:add') {
+      await this.handleAddCommand(ctx, '');
+      return true;
+    }
 
     const isAdmin = this.questions.isAdmin(ctx);
     if (data === 'res:home') {
       const screen = await this.buildHomeScreen(isAdmin);
-      await ctx.editMessageText(screen.text, {
-        ...HTML,
-        reply_markup: { inline_keyboard: screen.buttons },
-      });
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          reply_markup: { inline_keyboard: screen.buttons },
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
       return true;
     }
 
@@ -64,24 +81,43 @@ export class ResourcesService {
     if (!match) return true;
     const category = normalizeCategory(match[1]);
     if (!category) return true;
+    this.stats.trackFrom(ctx, 'resource_cat', category);
 
     const page = Number(match[2]) || 0;
     const items = await this.database.resource.findMany({
       where: { category },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    const screen = resourceCategoryScreen(category, items, page, isAdmin);
-    await ctx.editMessageText(screen.text, {
-      ...HTML,
-      reply_markup: { inline_keyboard: screen.buttons },
-    });
+    const savedIds = await this.bookmarks.savedIds(
+      ctx.from?.id ?? 0,
+      'resource',
+      items.map((item) => item.id),
+    );
+    const screen = resourceCategoryScreen(
+      category,
+      items,
+      page,
+      isAdmin,
+      savedIds,
+    );
+    try {
+      await ctx.editMessageText(screen.text, {
+        ...HTML,
+        reply_markup: { inline_keyboard: screen.buttons },
+      });
+    } catch (error) {
+      if (!/message is not modified/i.test(errorMessage(error))) throw error;
+    }
     return true;
   }
 
   async handleAddCommand(ctx: Context, args: string) {
     if (!args) {
       this.expectations.set(ctx, { kind: 'resource' });
-      await ctx.reply(ADD_PROMPT, {
+      const prompt = this.questions.isAdmin(ctx)
+        ? ADD_PROMPT
+        : `${ADD_PROMPT}${REVIEW_NOTE}`;
+      await ctx.reply(prompt, {
         link_preview_options: { is_disabled: true },
         reply_markup: {
           force_reply: true,
@@ -111,6 +147,9 @@ export class ResourcesService {
       const { count } = await this.database.resource.deleteMany({
         where: { id },
       });
+      if (count > 0) {
+        this.logger.log(`[Audit] action=resource.delete target=${id}`);
+      }
       await ctx.reply(
         count > 0
           ? `🗑️ Deleted resource #${id}.`
@@ -126,6 +165,10 @@ export class ResourcesService {
     const parsed = parseResourceInput(raw);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
+      return;
+    }
+    if (!this.questions.isAdmin(ctx)) {
+      await this.submissions.submitResource(ctx, parsed.data);
       return;
     }
     try {

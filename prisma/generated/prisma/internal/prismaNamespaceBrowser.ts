@@ -60,7 +60,13 @@ export const ModelName = {
   Resource: 'Resource',
   InterviewQuestion: 'InterviewQuestion',
   Referral: 'Referral',
-  ReferralJoin: 'ReferralJoin'
+  ReferralJoin: 'ReferralJoin',
+  PendingSubmission: 'PendingSubmission',
+  BotStat: 'BotStat',
+  Job: 'Job',
+  JobApplication: 'JobApplication',
+  Bookmark: 'Bookmark',
+  WeeklyRecap: 'WeeklyRecap'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -183,12 +189,100 @@ export const ReferralJoinScalarFieldEnum = {
 export type ReferralJoinScalarFieldEnum = (typeof ReferralJoinScalarFieldEnum)[keyof typeof ReferralJoinScalarFieldEnum]
 
 
+export const PendingSubmissionScalarFieldEnum = {
+  id: 'id',
+  kind: 'kind',
+  payload: 'payload',
+  contributor: 'contributor',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type PendingSubmissionScalarFieldEnum = (typeof PendingSubmissionScalarFieldEnum)[keyof typeof PendingSubmissionScalarFieldEnum]
+
+
+export const BotStatScalarFieldEnum = {
+  day: 'day',
+  event: 'event',
+  target: 'target',
+  count: 'count'
+} as const
+
+export type BotStatScalarFieldEnum = (typeof BotStatScalarFieldEnum)[keyof typeof BotStatScalarFieldEnum]
+
+
+export const JobScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  location: 'location',
+  compensation: 'compensation',
+  details: 'details',
+  deadline: 'deadline',
+  status: 'status',
+  channelMessageId: 'channelMessageId',
+  createdAt: 'createdAt'
+} as const
+
+export type JobScalarFieldEnum = (typeof JobScalarFieldEnum)[keyof typeof JobScalarFieldEnum]
+
+
+export const JobApplicationScalarFieldEnum = {
+  id: 'id',
+  jobId: 'jobId',
+  applicantId: 'applicantId',
+  applicantName: 'applicantName',
+  applicantUsername: 'applicantUsername',
+  cvFileId: 'cvFileId',
+  cvFileName: 'cvFileName',
+  note: 'note',
+  status: 'status',
+  adminComment: 'adminComment',
+  createdAt: 'createdAt',
+  reviewedAt: 'reviewedAt'
+} as const
+
+export type JobApplicationScalarFieldEnum = (typeof JobApplicationScalarFieldEnum)[keyof typeof JobApplicationScalarFieldEnum]
+
+
+export const BookmarkScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  kind: 'kind',
+  itemId: 'itemId',
+  createdAt: 'createdAt'
+} as const
+
+export type BookmarkScalarFieldEnum = (typeof BookmarkScalarFieldEnum)[keyof typeof BookmarkScalarFieldEnum]
+
+
+export const WeeklyRecapScalarFieldEnum = {
+  id: 'id',
+  weekKey: 'weekKey',
+  summary: 'summary',
+  html: 'html',
+  itemCount: 'itemCount',
+  sentToAdminAt: 'sentToAdminAt',
+  postedMessageId: 'postedMessageId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[keyof typeof WeeklyRecapScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const JsonNullValueInput = {
+  JsonNull: 'JsonNull'
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
@@ -205,4 +299,13 @@ export const NullsOrder = {
 } as const
 
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const JsonNullValueFilter = {
+  DbNull: 'DbNull',
+  JsonNull: 'JsonNull',
+  AnyNull: 'AnyNull'
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
 

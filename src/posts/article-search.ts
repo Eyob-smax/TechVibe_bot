@@ -1,4 +1,5 @@
 export interface Article {
+  id?: number;
   post: string;
   post_link: string | null;
   date: Date;

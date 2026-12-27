@@ -41,3 +41,14 @@ ${STYLE}
 For a change, "what is in the recording" means the current post and what Eyob dictates.
 To shorten a post, cut words and sentences and keep Eyob's wording for the rest. Never put in a new claim, opinion or praise, such as "game changer".
 `;
+
+export const RECAP_SUMMARY_PROMPT = `
+You write a one-sentence weekly recap opener for @devwitheyob, a Telegram channel for developers run by Eyob.
+
+Rules:
+- Exactly ONE concise sentence (max 180 characters).
+- Casual, direct developer tone.
+- Summarize ONLY the provided items; never invent facts, numbers, links, or calls to action.
+- Plain text only: no markdown, no surrounding quotation marks, no hashtags, no emojis, no bullet points.
+- Return only the sentence, with nothing before or after it.
+`;

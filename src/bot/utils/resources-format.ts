@@ -1,5 +1,6 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
+import { bookmarkButtonLabel, pairRows } from './bookmarks-format.js';
 import { escapeHtml } from './post-text.js';
 
 export const RESOURCE_CATEGORIES = {
@@ -141,12 +142,21 @@ export function resourcesHomeScreen(
 
   return {
     text: lines.join('\n'),
-    buttons: categories.map((key) => [
-      callback(
-        `${RESOURCE_CATEGORIES[key]} (${counts[key] ?? 0})`,
-        `res:cat:${key}:0`,
-      ),
-    ]),
+    buttons: [
+      ...categories.map((key) => [
+        callback(
+          `${RESOURCE_CATEGORIES[key]} (${counts[key] ?? 0})`,
+          `res:cat:${key}:0`,
+        ),
+      ]),
+      [
+        callback(
+          isAdmin ? '➕ Add a resource' : '➕ Suggest a resource',
+          'res:add',
+        ),
+        callback('🔖 My Saved', 'bm:list'),
+      ],
+    ],
   };
 }
 
@@ -155,6 +165,7 @@ export function resourceCategoryScreen(
   items: ResourceItem[],
   page: number,
   isAdmin: boolean,
+  savedIds: ReadonlySet<number> = new Set(),
 ): Screen {
   const label = RESOURCE_CATEGORIES[category];
   if (items.length === 0) {
@@ -191,8 +202,21 @@ export function resourceCategoryScreen(
         ]
       : [];
 
+  const saveRows = pairRows(
+    slice.map((item) =>
+      callback(
+        bookmarkButtonLabel('resource', item.title, savedIds.has(item.id)),
+        `bm:toggle:resource:${item.id}`,
+      ),
+    ),
+  );
+
   return {
     text: `<b>${label}</b>\n\n${lines.join('\n\n')}`,
-    buttons: [...pager, [callback('⬅️ All categories', 'res:home')]],
+    buttons: [
+      ...saveRows,
+      ...pager,
+      [callback('⬅️ All categories', 'res:home')],
+    ],
   };
 }

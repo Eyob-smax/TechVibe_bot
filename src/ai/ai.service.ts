@@ -7,6 +7,7 @@ import {
   CHANGE_PROMPT,
   NO_SPEECH,
   POST_PROMPT,
+  RECAP_SUMMARY_PROMPT,
 } from './writer-prompts.js';
 
 export interface Recording {
@@ -444,6 +445,11 @@ export class AiService {
 
   correctGrammar(text: string): Promise<string> {
     return this.write(EDITOR_PROMPT, [{ text }], 0.2);
+  }
+
+  /** One-sentence summary of the week's highlights for the Sunday recap. */
+  summarizeWeek(highlights: string): Promise<string> {
+    return this.write(RECAP_SUMMARY_PROMPT, [{ text: highlights }], 0.3);
   }
 
   /** A channel post from a voice note. */

@@ -6,6 +6,10 @@ import { PortfolioService } from './portfolio/portfolio.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
+import { StatsService } from './stats.service.js';
+import { JobsService } from './jobs.service.js';
+import { BookmarksService } from './bookmarks.service.js';
+import { RecapService } from './recap.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -36,6 +40,10 @@ export class MenuService {
     private readonly portfolio: PortfolioService,
     private readonly resources: ResourcesService,
     private readonly interviewQuestions: InterviewQuestionsService,
+    private readonly stats: StatsService,
+    private readonly jobs: JobsService,
+    private readonly bookmarks: BookmarksService,
+    private readonly recap: RecapService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -57,7 +65,12 @@ export class MenuService {
     else if (payload === 'resources') await this.resources.sendHome(ctx);
     else if (payload === 'questions')
       await this.interviewQuestions.sendHome(ctx);
-    else return false;
+    else if (payload === 'jobs') await this.jobs.sendHome(ctx);
+    else if (payload === 'saved') await this.bookmarks.sendSaved(ctx);
+    else if (payload === 'recap') await this.recap.sendRecap(ctx);
+    else if (payload && /^apply-\d+$/.test(payload)) {
+      await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
+    } else return false;
     return true;
   }
 
@@ -67,18 +80,28 @@ export class MenuService {
     this.expectations.clear(ctx);
     switch (label) {
       case MENU.projects:
+        this.stats.trackFrom(ctx, 'feature', 'projects');
         return this.portfolio.sendProjects(ctx);
       case MENU.experience:
+        this.stats.trackFrom(ctx, 'feature', 'experience');
         return this.portfolio.sendExperience(ctx);
+      case MENU.jobs:
+        this.stats.trackFrom(ctx, 'feature', 'jobs');
+        return this.jobs.sendHome(ctx);
       case MENU.resources:
+        this.stats.trackFrom(ctx, 'feature', 'resources');
         return this.resources.sendHome(ctx);
       case MENU.questions:
+        this.stats.trackFrom(ctx, 'feature', 'questions');
         return this.interviewQuestions.sendHome(ctx);
       case MENU.posts:
+        this.stats.trackFrom(ctx, 'feature', 'posts');
         return this.sendPosts(ctx);
       case MENU.articles:
+        this.stats.trackFrom(ctx, 'feature', 'articles');
         return this.sendTopics(ctx);
       case MENU.ask:
+        this.stats.trackFrom(ctx, 'feature', 'ask');
         return this.questions.prompt(ctx);
     }
   }
@@ -135,12 +158,15 @@ export class MenuService {
   }
 
   private async sendTopics(ctx: Context) {
+    const rows = TOPICS.map((topic) =>
+      button.callback(topic, `topic:${topic}`),
+    ).flatMap((_, i, arr) => (i % 2 ? [] : [arr.slice(i, i + 2)]));
     await ctx.reply(
       '📚 Pick a topic, or type your own.',
-      Markup.inlineKeyboard(
-        TOPICS.map((topic) => button.callback(topic, `topic:${topic}`)),
-        { columns: 2 },
-      ),
+      Markup.inlineKeyboard([
+        ...rows,
+        [button.callback('🔖 My Saved', 'bm:list')],
+      ]),
     );
   }
 

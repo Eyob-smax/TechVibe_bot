@@ -30,7 +30,16 @@ import { JoinLinksService } from './join-links.service.js';
 import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import { ReferralsService } from './referrals.service.js';
+import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
+import { JobsService } from './jobs.service.js';
+import { InlineService } from './inline.service.js';
+import { BookmarksService } from './bookmarks.service.js';
+import { RecapService } from './recap.service.js';
+import { articleBookmarkButtons } from './utils/bookmarks-format.js';
+import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
+import { describeUpdate, formatTraceLine } from './utils/trace.js';
 
 const COMMANDS = [
   { command: 'start', description: 'Show the buttons' },
@@ -45,9 +54,15 @@ const ADMIN_COMMANDS = [
   { command: 'delresource', description: 'Delete a resource by id' },
   { command: 'addquestion', description: 'Add an interview question' },
   { command: 'delquestion', description: 'Delete an interview question by id' },
+  { command: 'pending', description: 'Review pending user submissions' },
+  { command: 'stats', description: 'Bot usage, contributors, and health' },
+  { command: 'postjob', description: 'Post a job opening with Apply button' },
+  { command: 'applicants', description: 'View applicants for a job' },
+  { command: 'closejob', description: 'Close a job opening' },
+  { command: 'recap', description: 'Preview & post the weekly recap' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -82,6 +97,12 @@ export class BotUpdate {
     private readonly resources: ResourcesService,
     private readonly interviewQuestions: InterviewQuestionsService,
     private readonly referrals: ReferralsService,
+    private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
+    private readonly jobs: JobsService,
+    private readonly inline: InlineService,
+    private readonly bookmarks: BookmarksService,
+    private readonly recap: RecapService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -104,7 +125,39 @@ export class BotUpdate {
   /** Before everything else: in private, the bot is for subscribers only. */
   @Use()
   async onUpdate(@Ctx() ctx: Context, @Next() next: () => Promise<void>) {
-    if (await this.subscription.admit(ctx)) await next();
+    const start = performance.now();
+    const trace = describeUpdate(ctx, this.adminId);
+    let status: 'ok' | 'gated' | 'error' = 'ok';
+    try {
+      if (await this.subscription.admit(ctx)) {
+        await next();
+      } else {
+        status = 'gated';
+      }
+    } catch (error) {
+      status = 'error';
+      const msg = error instanceof Error ? error.message : String(error);
+      this.stats.recordError(trace.kind, msg);
+      this.logger.error(
+        formatTraceLine(trace, performance.now() - start, 'error', msg),
+      );
+      throw error;
+    } finally {
+      const ms = performance.now() - start;
+      this.stats.recordUpdate(ms);
+      if (status !== 'error') {
+        if (ms >= 1000) {
+          this.logger.warn(`slow ${formatTraceLine(trace, ms, status)}`);
+        } else if (
+          trace.kind.startsWith('cmd:') ||
+          trace.kind.startsWith('btn:') ||
+          trace.kind === 'inline' ||
+          trace.kind === 'channel_post'
+        ) {
+          this.logger.log(formatTraceLine(trace, ms, status));
+        }
+      }
+    }
   }
 
   // Before the rest: @Hears and @Command also match channel posts, so a post
@@ -127,6 +180,11 @@ export class BotUpdate {
     if (await this.portfolio.handleButton(ctx)) return;
     if (await this.resources.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
+    if (await this.submissions.handleButton(ctx)) return;
+    if (await this.jobs.handleButton(ctx)) return;
+    if (await this.bookmarks.handleButton(ctx)) return;
+    if (await this.recap.handleButton(ctx)) return;
+    if (await this.stats.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
@@ -137,6 +195,11 @@ export class BotUpdate {
     this.subscription.onChatMember(ctx);
     await this.joinLinks.onChatMember(ctx);
     await this.referrals.onChatMember(ctx);
+  }
+
+  @On('inline_query')
+  async onInlineQuery(@Ctx() ctx: Context) {
+    await this.inline.handleInlineQuery(ctx);
   }
 
   @Start()
@@ -181,13 +244,77 @@ export class BotUpdate {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.questions);
   }
 
-  @Command('addresource')
-  async onAddResource(@Ctx() ctx: Context) {
+  @Command('jobs')
+  async onJobs(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.jobs);
+  }
+
+  @Command('saved')
+  async onSaved(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    this.stats.trackFrom(ctx, 'feature', 'saved');
+    await this.bookmarks.sendSaved(ctx);
+  }
+
+  @Command('recap')
+  async onRecap(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    const text = (ctx.message as { text?: string } | undefined)?.text ?? '';
+    const arg = text
+      .replace(/^\/recap(?:@\w+)?/i, '')
+      .trim()
+      .toLowerCase();
+    const forceRegen =
+      ctx.from?.id === this.adminId && (arg === 'regen' || arg === 'new');
+    this.stats.trackFrom(ctx, 'feature', 'recap');
+    await this.recap.sendRecap(ctx, forceRegen);
+  }
+
+  @Command('postjob')
+  async onPostJob(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
     if (ctx.from?.id !== this.adminId) {
       await ctx.reply(UNKNOWN_COMMAND);
       return;
     }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handlePostJobCommand(
+      ctx,
+      text.replace(/^\/postjob(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('closejob')
+  async onCloseJob(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handleCloseJobCommand(
+      ctx,
+      text.replace(/^\/closejob(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('applicants')
+  async onApplicants(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handleApplicantsCommand(
+      ctx,
+      text.replace(/^\/applicants(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('addresource')
+  async onAddResource(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
     const { text } = ctx.message as { text: string };
     await this.resources.handleAddCommand(
       ctx,
@@ -212,15 +339,31 @@ export class BotUpdate {
   @Command('addquestion')
   async onAddQuestion(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.interviewQuestions.handleAddCommand(
       ctx,
       text.replace(/^\/addquestion(?:@\w+)?/i, '').trim(),
     );
+  }
+
+  @Command('pending')
+  async onPending(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    await this.submissions.handlePendingCommand(ctx);
+  }
+
+  @Command('stats')
+  async onStats(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    await this.stats.sendStats(ctx);
   }
 
   @Command('delquestion')
@@ -262,7 +405,7 @@ export class BotUpdate {
   async onHelp(@Ctx() ctx: Context) {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
-      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
       isPrivate(ctx) ? mainKeyboard() : undefined,
     );
   }
@@ -311,8 +454,15 @@ export class BotUpdate {
     if (await this.voicePosts.handleExpected(ctx)) return;
     if (await this.resources.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handleExpected(ctx)) return;
+    if (await this.jobs.handleExpected(ctx)) return;
 
     const found = await this.sendArticles(ctx, topic);
+    if (found) {
+      this.stats.trackFrom(ctx, 'feature', 'article_search');
+    } else {
+      const missed = normalizeMissedTopic(topic);
+      if (missed) this.stats.trackFrom(ctx, 'search_miss', missed);
+    }
 
     let news: string[];
     try {
@@ -349,6 +499,8 @@ export class BotUpdate {
     if (await this.questions.handleReply(ctx)) return;
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
+    if (await this.jobs.handleDocument(ctx)) return;
+    if (await this.jobs.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handlePoll(ctx)) return;
     await this.voicePosts.handleVoice(ctx);
   }
@@ -376,9 +528,23 @@ export class BotUpdate {
       return false;
     }
     if (articles.length === 0) return false;
+    const ids = articles
+      .map((a) => a.id)
+      .filter((id): id is number => id !== undefined);
+    const savedIds = await this.bookmarks.savedIds(
+      ctx.from?.id ?? 0,
+      'post',
+      ids,
+    );
+    const buttons = articleBookmarkButtons(articles, savedIds);
     await ctx.replyWithHTML(
       `📚 From ${CHANNEL_MENTION}:\n\n${articles.map(articleLine).join('\n')}`,
-      { link_preview_options: { is_disabled: true } },
+      {
+        link_preview_options: { is_disabled: true },
+        ...(buttons.length > 0
+          ? { reply_markup: { inline_keyboard: buttons } }
+          : {}),
+      },
     );
     return true;
   }

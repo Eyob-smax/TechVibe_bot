@@ -201,6 +201,16 @@ const member = (from, to, url, chat = CHANNEL, userId = 5) =>
       ...(url && { invite_link: { invite_link: url } }),
     },
   });
+const inlineQuery = (query, { from = 5 } = {}) =>
+  queue.push({
+    update_id: updateId++,
+    inline_query: {
+      id: `iq-${updateId}`,
+      from: { id: from, is_bot: false, first_name: 'Abebe' },
+      query,
+      offset: '',
+    },
+  });
 const speak = (extra) =>
   message(undefined, {
     from: ADMIN,
@@ -776,7 +786,7 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 7);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -937,8 +947,8 @@ try {
       assert.ok(calls.every((c) => /do not know that command/.test(c.text)));
     },
     'resources can be added, browsed and deleted': async () => {
-      message('/addresource books | DDIA | https://dataintensive.net');
       message('/delresource 1');
+      message('/pending');
       assert.ok(
         (await settle()).every((c) => /do not know that command/.test(c.text)),
       );
@@ -966,7 +976,6 @@ try {
     },
     'interview questions unlock after inviting 2 distinct friends':
       async () => {
-        message('/addquestion Q?\n- A *\n- B');
         message('/delquestion 1');
         assert.ok(
           (await settle()).every((c) =>
@@ -1044,6 +1053,639 @@ try {
         message('/delquestion 5', { from: ADMIN });
         assert.match((await settle())[0].text, /Deleted interview question #5/);
       },
+    'community submissions require admin verification and approval':
+      async () => {
+        // 1. Non-admin /addresource queues a pending submission, not a live Resource.
+        message(
+          '/addresource links | MDN Web Docs | https://developer.mozilla.org | Great docs',
+          { from: 5 },
+        );
+        const resCalls = await settle();
+        const reviewCard = resCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        const userConfirm = resCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.match(reviewCard.text, /Resource submission #1/);
+        assert.match(reviewCard.text, /MDN Web Docs/);
+        assert.match(userConfirm.text, /Sent to Eyob for review/);
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '1');
+        assert.equal(sql('SELECT count(*) FROM "PendingSubmission"'), '1');
+
+        // 2. Non-admin cannot approve.
+        callback(5, 'sub:approve:1', sent(reviewCard));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '1');
+
+        // 3. Admin double-tapping Approve inserts exactly once.
+        callback(ADMIN, 'sub:approve:1', sent(reviewCard));
+        callback(ADMIN, 'sub:approve:1', sent(reviewCard));
+        const approveCalls = await settle();
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '2');
+        assert.ok(
+          approveCalls.some(
+            (c) => c.method === 'editMessageText' && /Approved/.test(c.text),
+          ),
+        );
+        assert.ok(
+          approveCalls.some(
+            (c) => c.method === 'answerCallbackQuery' && /Already/.test(c.text),
+          ),
+        );
+
+        // Approved resource is now visible under Resources -> Links.
+        message('Resources', { from: 5 });
+        const [resHome] = await settle();
+        callback(5, 'res:cat:links:0', sent(resHome));
+        const linksScreen = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(linksScreen.text, /MDN Web Docs/);
+
+        // 4. Non-admin using Suggest button -> Admin Reject does NOT publish.
+        callback(5, 'res:add', sent(resHome));
+        assert.match((await settle()).at(-1).text, /verification/);
+        message('books | Bad Book | https://bad.example | Skip me', {
+          from: 5,
+        });
+        const badCalls = await settle();
+        const badCard = badCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(badCard.text, /Resource submission #2/);
+        callback(ADMIN, 'sub:reject:2', sent(badCard));
+        const rejEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(rejEdit.text, /Rejected/);
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '2');
+        assert.equal(
+          sql('SELECT status FROM "PendingSubmission" WHERE id = 2'),
+          'rejected',
+        );
+
+        // 5. Non-admin /addquestion text and native Quiz Poll go to review.
+        message(
+          '/addquestion Community Q?\n- Nope\n- Yep *\n> Community explanation',
+          { from: 5 },
+        );
+        const qCalls = await settle();
+        const qCard = qCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(qCard.text, /Interview question submission #3/);
+        assert.match(qCard.text, /✅ Yep/);
+        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '4');
+
+        // Non-admin regular (non-quiz) poll gets corrected without bothering admin.
+        message(undefined, {
+          from: 5,
+          poll: {
+            type: 'regular',
+            question: 'Pick one',
+            options: [{ text: 'A' }, { text: 'B' }],
+          },
+        });
+        const regCalls = await settle();
+        assert.equal(regCalls.length, 1);
+        assert.match(regCalls[0].text, /Switch the poll to Quiz mode/);
+
+        // Non-admin native Quiz Poll goes to review queue.
+        message(undefined, {
+          from: 5,
+          poll: {
+            type: 'quiz',
+            question: 'Poll Q?',
+            options: [{ text: 'Wrong' }, { text: 'Right' }],
+            correct_option_id: 1,
+            explanation: 'Poll explanation',
+          },
+        });
+        const pollCalls = await settle();
+        const pollCard = pollCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(pollCard.text, /Interview question submission #4/);
+
+        // 6. /pending lists the 2 waiting submissions for admin.
+        message('/pending', { from: ADMIN });
+        const pendCalls = await settle();
+        assert.match(pendCalls[0].text, /2 pending submissions/);
+        assert.equal(pendCalls.length, 3);
+
+        // Admin approves submission #3 (text question).
+        callback(ADMIN, 'sub:approve:3', sent(qCard));
+        await settle();
+        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '5');
+
+        // 7. Submission with a secret is rejected immediately without notifying admin.
+        const secret = 'ghp_' + 'a1'.repeat(18);
+        message(
+          `/addresource links | Secret | https://example.com | ${secret}`,
+          { from: 5 },
+        );
+        const secCalls = await settle();
+        assert.equal(secCalls.length, 1);
+        assert.match(secCalls[0].text, /GitHub token/);
+        assert.ok(!secCalls[0].text.includes(secret));
+
+        // 8. Rate limit: 5 submissions/hour per user (separate user 9).
+        for (let i = 1; i <= 6; i++) {
+          message(`/addresource links | Item ${i} | https://example.com/${i}`, {
+            from: 9,
+          });
+        }
+        const rateCalls = await settle();
+        assert.equal(rateCalls.filter((c) => c.chat_id === ADMIN).length, 5);
+        assert.ok(
+          rateCalls.some(
+            (c) => c.chat_id === 9 && /5 submissions an hour/.test(c.text),
+          ),
+        );
+      },
+    'admin /stats shows contributors, usage and performance': async () => {
+      message('/stats', { from: 5 });
+      assert.match((await settle())[0].text, /do not know that command/);
+      callback(5, 'stats:all', sent({ chat_id: 5, text: 'x' }));
+      assert.deepEqual(
+        (await settle()).map((c) => c.method),
+        ['answerCallbackQuery'],
+      );
+
+      message('/stats', { from: ADMIN });
+      const [statsMsg] = await settle();
+      assert.match(statsMsg.text, /Bot Stats \(Last 7 days\)/);
+      assert.match(statsMsg.text, /Subscribers: <b>1,222<\/b>/);
+      assert.match(statsMsg.text, /<b>@abebe_dev<\/b> — 2 approved/);
+      assert.match(statsMsg.text, /Performance &amp; Health/);
+      assert.match(statsMsg.text, /DB ping:/);
+      assert.match(statsMsg.text, /Updates:/);
+      assert.match(statsMsg.text, /Quiz polls played:/);
+
+      callback(ADMIN, 'stats:all', sent(statsMsg));
+      const allEdit = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.match(allEdit.text, /Bot Stats \(All time\)/);
+    },
+    'jobs can be posted, gated by channel subscription, applied with CV, and reviewed with comments':
+      async () => {
+        // 1. Non-admin cannot use admin job commands.
+        message('/postjob Title | Remote | Details');
+        message('/closejob 1');
+        message('/applicants 1');
+        assert.ok(
+          (await settle()).every((c) =>
+            /do not know that command/.test(c.text),
+          ),
+        );
+
+        // 2. Admin posts a job -> previews -> publishes to channel with Apply Now link.
+        message(
+          '/postjob Backend Intern | Remote | Build NestJS APIs | Paid | Jan 30',
+          { from: ADMIN },
+        );
+        const [preview] = await settle();
+        assert.match(preview.text, /Preview \(Job #1\)/);
+        callback(ADMIN, 'job:publish:1', sent(preview));
+        const pubCalls = await settle();
+        const chPost = pubCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.match(chPost.text, /Hiring: Backend Intern/);
+        assert.equal(
+          chPost.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/tv_bot?start=apply-1',
+        );
+
+        // 3. Non-subscriber opening ?start=apply-1 must join the channel first.
+        outsiders.add(30);
+        message('/start apply-1', { from: 30 });
+        const [gate] = await settle();
+        assert.match(gate.text, /for subscribers of @devwitheyob/);
+        const joinBtn = gate.reply_markup.inline_keyboard[1][0].callback_data;
+        assert.equal(joinBtn, 'gate:joined:apply-1');
+
+        // 4. After joining, tapping I joined sends welcome + opens Job #1.
+        outsiders.delete(30);
+        callback(30, joinBtn, sent(gate));
+        const afterJoin = (await settle()).filter(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        const jobCard = afterJoin.find((c) => /Backend Intern/.test(c.text));
+        assert.ok(jobCard, 'job card should open after joining');
+
+        // 5. Applicant sends wrong file type (rejected), then valid PDF + note.
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.match((await settle()).at(-1).text, /Send your CV/);
+        message(undefined, {
+          from: 30,
+          document: {
+            file_id: 'bad',
+            file_name: 'image.png',
+            mime_type: 'image/png',
+            file_size: 1000,
+          },
+        });
+        assert.match((await settle())[0].text, /Only PDF or Word/);
+        message(undefined, {
+          from: 30,
+          document: {
+            file_id: 'cv30',
+            file_name: 'abebe_cv.pdf',
+            mime_type: 'application/pdf',
+            file_size: 50000,
+          },
+        });
+        assert.match((await settle())[0].text, /CV received/);
+        message('My GitHub: https://github.com/abebe', { from: 30 });
+        const appCalls = await settle();
+        const adminDoc = appCalls.find(
+          (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
+        );
+        assert.equal(adminDoc.document, 'cv30');
+        assert.match(adminDoc.caption, /Application #1/);
+        assert.match(adminDoc.caption, /abebe_cv\.pdf/);
+        assert.ok(
+          appCalls.some(
+            (c) => c.chat_id === 30 && /Application submitted/.test(c.text),
+          ),
+        );
+
+        // 6. Duplicate application is blocked.
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.ok((await settle()).some((c) => /already applied/.test(c.text)));
+
+        // 7. Non-admin cannot approve an application.
+        callback(30, 'app:approve:1', sent(adminDoc));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+
+        // 8. Second and third subscribers apply while all three are pending.
+        callback(5, 'job:apply:1', sent(jobCard));
+        await settle();
+        message(undefined, {
+          from: 5,
+          document: {
+            file_id: 'cv5',
+            file_name: 'cv5.docx',
+            file_size: 20000,
+          },
+        });
+        const [cvAck5] = await settle();
+        callback(5, 'job:skipnote:1', sent(cvAck5));
+        await settle();
+
+        callback(31, 'job:apply:1', sent(jobCard));
+        await settle();
+        message(undefined, {
+          from: 31,
+          document: {
+            file_id: 'cv31',
+            file_name: 'cv31.pdf',
+            mime_type: 'application/pdf',
+            file_size: 18000,
+          },
+        });
+        const [cvAck31] = await settle();
+        callback(31, 'job:skipnote:1', sent(cvAck31));
+        const app3Calls = await settle();
+        const adminDoc3 = app3Calls.find(
+          (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
+        );
+
+        // Manually reject applicant #3 (user 31) before approving #1.
+        callback(ADMIN, 'app:reject:3', sent(adminDoc3));
+        const rejCalls = await settle();
+        const rejDm31 = rejCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 31,
+        );
+        assert.match(rejDm31.text, /not selected this time/);
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 3'),
+          'rejected',
+        );
+
+        // 9. Admin approves applicant #1 (user 30) with a comment:
+        //    - user 30 gets approval + comment
+        //    - pending user 5 is auto-rejected with "position filled" DM
+        //    - already-rejected user 31 gets NO duplicate DM
+        callback(ADMIN, 'app:approve_msg:1', sent(adminDoc));
+        assert.match((await settle()).at(-1).text, /approval message/);
+        message('Great CV! Let us talk Monday at 3pm.', { from: ADMIN });
+        const apprCalls = await settle();
+        const apprDm = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        assert.match(apprDm.text, /approved/);
+        assert.match(apprDm.text, /Monday at 3pm/);
+        const autoRejDm5 = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.match(autoRejDm5.text, /position has now been filled/);
+        assert.equal(
+          apprCalls.some((c) => c.chat_id === 31),
+          false,
+        );
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 1'),
+          'approved',
+        );
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 2'),
+          'rejected',
+        );
+        const adminConfirm = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.match(adminConfirm.text, /auto-rejected 1 other pending/);
+
+        // 10. Admin checks /applicants 1 and closes job 1.
+        message('/applicants 1', { from: ADMIN });
+        const [listMsg] = await settle();
+        assert.match(listMsg.text, /Applicants for Job #1/);
+        assert.match(listMsg.text, /Approved/);
+        assert.match(listMsg.text, /Rejected/);
+        message('/closejob 1', { from: ADMIN });
+        assert.match((await settle()).at(-1).text, /Closed job #1/);
+        assert.equal(sql('SELECT status FROM "Job" WHERE id = 1'), 'closed');
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.match((await settle())[0].text, /no longer accepting/);
+      },
+    'inline mode shares articles, resources, jobs and projects in any chat':
+      async () => {
+        // Empty query returns a mix of articles, resources, and projects.
+        inlineQuery('');
+        const [empty] = await settle();
+        assert.equal(empty.method, 'answerInlineQuery');
+        assert.ok(empty.results.length >= 3);
+        assert.equal(empty.button.start_parameter, 'start');
+
+        // Article search
+        inlineQuery('go');
+        const [art] = await settle();
+        const foundArt = art.results.find((r) => r.id.startsWith('art:'));
+        assert.ok(foundArt, 'should include matching article');
+        assert.equal(
+          foundArt.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/devwitheyob/10',
+        );
+
+        // Resource search
+        inlineQuery('DDIA');
+        const [res] = await settle();
+        const foundRes = res.results.find((r) => r.id.startsWith('res:'));
+        assert.ok(foundRes, 'should include matching resource');
+        assert.match(foundRes.title, /DDIA/);
+        assert.equal(
+          foundRes.reply_markup.inline_keyboard[1][0].url,
+          'https://t.me/tv_bot?start=resources',
+        );
+
+        // Project search
+        inlineQuery('RemConnect');
+        const [proj] = await settle();
+        const foundProj = proj.results.find((r) => r.id.startsWith('proj:'));
+        assert.ok(foundProj, 'should include matching project');
+        assert.match(foundProj.title, /RemConnect/);
+
+        // No-match query answers cleanly with empty results.
+        inlineQuery('zzzznomatch');
+        const [none] = await settle();
+        assert.equal(none.method, 'answerInlineQuery');
+        assert.deepEqual(none.results, []);
+      },
+    'personal bookmarks save, toggle, isolate users, and skip deleted items':
+      async () => {
+        // 1. Empty /saved state for user 5.
+        message('/saved', { from: 5 });
+        const [empty] = await settle();
+        assert.match(empty.text, /Nothing saved yet!/);
+        assert.ok(
+          empty.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === 'res:home'),
+        );
+
+        // 2. Search an article and toggle save -> unsave -> save.
+        message('what about go', { from: 5 });
+        const [articleMsg] = await settle();
+        const postBtn = articleMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('bm:toggle:post:'));
+        assert.ok(postBtn);
+        const articleCbMsg = {
+          ...sent(articleMsg, 201),
+          reply_markup: articleMsg.reply_markup,
+        };
+        callback(5, postBtn.callback_data, articleCbMsg);
+        const savePostCalls = await settle();
+        const savedEdit = savePostCalls.find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(savedEdit);
+        assert.match(savedEdit.reply_markup.inline_keyboard[0][0].text, /^✅ /);
+
+        // Unsave flips back to 🔖.
+        const savedStateMsg = {
+          ...articleCbMsg,
+          reply_markup: savedEdit.reply_markup,
+        };
+        callback(5, postBtn.callback_data, savedStateMsg);
+        const unsavedEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.match(
+          unsavedEdit.reply_markup.inline_keyboard[0][0].text,
+          /^🔖 /,
+        );
+
+        // Save again so it appears in /saved.
+        callback(5, postBtn.callback_data, {
+          ...articleCbMsg,
+          reply_markup: unsavedEdit.reply_markup,
+        });
+        await settle();
+
+        // 3. Save a resource (DDIA in books) from category view.
+        message('Resources', { from: 5 });
+        const [resHome] = await settle();
+        callback(5, 'res:cat:books:0', sent(resHome, 202));
+        const resCatMsg = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        const resBtn = resCatMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('bm:toggle:resource:'));
+        assert.ok(resBtn);
+        callback(5, resBtn.callback_data, {
+          ...sent(resCatMsg, 202),
+          reply_markup: resCatMsg.reply_markup,
+        });
+        const resEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(resEdit);
+        assert.ok(
+          resEdit.reply_markup.inline_keyboard
+            .flat()
+            .some(
+              (b) =>
+                b.callback_data === resBtn.callback_data &&
+                b.text.startsWith('✅ '),
+            ),
+        );
+
+        // 4. Save a job from its card (/start apply-1).
+        message('/start apply-1', { from: 5 });
+        const [jobMsg] = await settle();
+        const jobBtn = jobMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data === 'bm:toggle:job:1');
+        assert.ok(jobBtn);
+        assert.equal(jobBtn.text, '🔖 Save job');
+        callback(5, 'bm:toggle:job:1', {
+          ...sent(jobMsg, 203),
+          reply_markup: jobMsg.reply_markup,
+        });
+        const jobEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(
+          jobEdit.reply_markup.inline_keyboard
+            .flat()
+            .some(
+              (b) =>
+                b.callback_data === 'bm:toggle:job:1' &&
+                b.text === '✅ Saved job',
+            ),
+        );
+
+        // 5. User 5 sees all 3 saved items; User 99 sees an empty list.
+        message('/saved', { from: 5 });
+        const [savedList] = await settle();
+        assert.match(savedList.text, /Your Saved List<\/b> \(3\)/);
+        assert.match(savedList.text, /Read that/);
+        assert.match(savedList.text, /DDIA/);
+        assert.match(savedList.text, /Closed/);
+
+        message('/saved', { from: 99 });
+        const [otherList] = await settle();
+        assert.match(otherList.text, /Nothing saved yet!/);
+
+        // 6. User 99 cannot delete User 5's bookmark; User 5 can.
+        const removeJobBtn = savedList.reply_markup.inline_keyboard
+          .flat()
+          .find(
+            (b) =>
+              b.text === '🗑️ Remove' && b.callback_data.startsWith('bm:del:'),
+          );
+        assert.ok(removeJobBtn);
+        callback(99, removeJobBtn.callback_data, sent(otherList, 204));
+        await settle();
+        assert.equal(sql('SELECT count(*) FROM "Bookmark"'), '3');
+
+        callback(5, removeJobBtn.callback_data, sent(savedList, 205));
+        const afterRemove = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(afterRemove.text, /Your Saved List<\/b> \(2\)/);
+        assert.doesNotMatch(afterRemove.text, /Closed/);
+
+        // 7. Deleting the underlying resource does not break /saved.
+        const savedResId = Number(resBtn.callback_data.split(':').pop());
+        sql(`DELETE FROM "Resource" WHERE id = ${savedResId}`);
+        message('/saved', { from: 5 });
+        const [afterDbDelete] = await settle();
+        assert.match(afterDbDelete.text, /Your Saved List<\/b> \(1\)/);
+        assert.match(afterDbDelete.text, /Read that/);
+        assert.doesNotMatch(afterDbDelete.text, /DDIA/);
+      },
+    'weekly recap generates once with AI, caches for everyone, and posts once':
+      async () => {
+        // Add a fresh resource so the last-7-days recap has content without changing Post count.
+        message(
+          '/addresource videos | Weekly Demo | https://youtu.be/demo | Great talk',
+          { from: ADMIN },
+        );
+        await settle();
+
+        asked.length = 0;
+        geminiReply = 'This week covered Weekly Demo and fresh quizzes.';
+
+        // 1. Admin runs /recap -> generates once with Gemini and caches it.
+        message('/recap', { from: ADMIN });
+        const [adminRecap] = await settle();
+        assert.equal(asked.length, 1);
+        assert.match(adminRecap.text, /This week on @devwitheyob/);
+        assert.match(
+          adminRecap.text,
+          /This week covered Weekly Demo and fresh quizzes\./,
+        );
+        assert.match(adminRecap.text, /Weekly Demo/);
+        const postBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:post:'));
+        assert.ok(postBtn);
+        assert.equal(sql('SELECT count(*) FROM "WeeklyRecap"'), '1');
+
+        // 2. Two subscribers run /recap -> zero extra Gemini calls, identical cached message.
+        message('/recap', { from: 5 });
+        const [sub1] = await settle();
+        message('/recap', { from: 99 });
+        const [sub2] = await settle();
+        assert.equal(asked.length, 1);
+        assert.equal(sub1.text, adminRecap.text);
+        assert.equal(sub2.text, adminRecap.text);
+
+        // 3. Non-admin cannot post/regenerate/discard via recap buttons.
+        const previewMsg = sent(adminRecap, 301);
+        callback(5, postBtn.callback_data, previewMsg);
+        const blockedCalls = await settle();
+        assert.equal(
+          blockedCalls.filter((c) => c.chat_id === '@devwitheyob').length,
+          0,
+        );
+
+        // 4. Regenerating when AI fails falls back cleanly to a deterministic 1-sentence summary.
+        const regenBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:regen:'));
+        assert.ok(regenBtn);
+        geminiReply = 'QUOTA';
+        callback(ADMIN, regenBtn.callback_data, previewMsg);
+        const regenEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.ok(regenEdit);
+        assert.match(regenEdit.text, /This week on @devwitheyob:/);
+        assert.match(regenEdit.text, /2 resources and 5 new interview quizzes/);
+
+        // 5. Admin posts to channel; double-tap does not post twice.
+        callback(ADMIN, postBtn.callback_data, previewMsg);
+        const postCalls = await settle();
+        const channelPosts = postCalls.filter(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.equal(channelPosts.length, 1);
+
+        callback(ADMIN, postBtn.callback_data, previewMsg);
+        const secondCalls = await settle();
+        assert.equal(
+          secondCalls.filter((c) => c.chat_id === '@devwitheyob').length,
+          0,
+        );
+
+        // 6. Discard button deletes a preview message.
+        const discardBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:discard:'));
+        assert.ok(discardBtn);
+        callback(ADMIN, discardBtn.callback_data, previewMsg);
+        assert.ok((await settle()).some((c) => c.method === 'deleteMessage'));
+
+        geminiReply = null;
+      },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });
@@ -1054,6 +1696,26 @@ try {
       assert.equal(calls.length, 1);
       assert.match(calls[0].text, /t\.me\/tv_bot\?start=ask/);
     },
+    'health endpoint, security headers, and secret-free job drafts work':
+      async () => {
+        const res = await fetch('http://127.0.0.1:19500/bot/health');
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('x-frame-options'), 'DENY');
+        assert.equal(res.headers.get('x-powered-by'), null);
+        const health = await res.json();
+        assert.equal(health.status, 'ok');
+        assert.ok(health.updatesHandled > 0);
+        assert.ok(health.dbPingMs >= 0);
+
+        const jobsBefore = sql('SELECT count(*) FROM "Job"');
+        message(`/postjob Dev | Remote | Key ghp_${'a1'.repeat(18)}`, {
+          from: ADMIN,
+        });
+        const [rejected] = await settle();
+        assert.match(rejected.text, /a GitHub token/);
+        assert.equal(sql('SELECT count(*) FROM "Job"'), jobsBefore);
+      },
     'private API routes need the key': async () => {
       const call = async (path, init) =>
         (await fetch(`http://127.0.0.1:19500${path}`, init)).status;

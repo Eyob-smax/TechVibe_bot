@@ -6,12 +6,25 @@ import { getBotToken } from 'nestjs-telegraf';
 import { Telegraf, TelegramError } from 'telegraf';
 import { loadEnv } from './config/env.js';
 import { FreezeCheck } from './freeze-check.js';
+import { redactSecrets } from './bot/utils/trace.js';
 
 /** EX_CONFIG. The service file does not restart on this one: only you can fix it. */
 const EXIT_BAD_CONFIG = 78;
 const EXIT_RETRY = 1;
 
 const logger = new Logger('Main');
+
+process.on('unhandledRejection', (reason) => {
+  const msg =
+    reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+  logger.error(`[Process] rejected promise: ${redactSecrets(msg)}`);
+});
+process.on('uncaughtException', (error) => {
+  logger.error(
+    `[Process] uncaught exception: ${redactSecrets(error.stack ?? error.message)}`,
+  );
+  process.exit(EXIT_RETRY);
+});
 
 // Node allows each address of a host 250 ms, less than a distant server needs,
 // and then hangs on the last one: often IPv6, which many networks cannot reach.
@@ -36,6 +49,23 @@ try {
   // Without this, stopping the service never tells Telegram we have gone.
   app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  const http = app.getHttpAdapter().getInstance() as {
+    disable?: (name: string) => void;
+    use?: (
+      fn: (
+        req: unknown,
+        res: { setHeader: (k: string, v: string) => void },
+        next: () => void,
+      ) => void,
+    ) => void;
+  };
+  http.disable?.('x-powered-by');
+  http.use?.((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
   if (process.env.CORS_ORIGIN) {
     app.enableCors({ origin: process.env.CORS_ORIGIN.split(',') });
   }
@@ -55,6 +85,7 @@ try {
         'channel_post',
         'edited_channel_post',
         'callback_query',
+        'inline_query',
         // Sent only when asked for by name: who joins and leaves the channel.
         'chat_member',
       ],

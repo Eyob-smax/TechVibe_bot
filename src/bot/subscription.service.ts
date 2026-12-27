@@ -5,6 +5,7 @@ import { Context, Markup, Telegraf } from 'telegraf';
 import { ChannelInfoService } from './channel-info.service.js';
 import { MenuService } from './menu.service.js';
 import { QuestionsService } from './questions.service.js';
+import { StatsService } from './stats.service.js';
 import { isChannel } from './utils/channel.js';
 import { CHANNEL_URL } from './utils/menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -36,6 +37,7 @@ export class SubscriptionService {
     private readonly channel: ChannelInfoService,
     private readonly menu: MenuService,
     private readonly questions: QuestionsService,
+    private readonly stats: StatsService,
   ) {
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
@@ -80,16 +82,23 @@ export class SubscriptionService {
       this.logger.warn(`Subscription unknown: ${(error as Error).message}`);
       return true;
     }
+    if (this.subscribed.size > 1000) {
+      const now = Date.now();
+      for (const [id, until] of this.subscribed) {
+        if (until <= now) this.subscribed.delete(id);
+      }
+    }
     this.subscribed.set(userId, Date.now() + REMEMBER_MS);
     return true;
   }
 
   private async askToJoin(ctx: Context) {
+    this.stats.trackFrom(ctx, 'gate_hit');
     const posts = await this.channel.latestPosts();
     const text = (ctx.message as { text?: string } | undefined)?.text;
     // After joining, people get what they came for.
     const wanted =
-      /^\/(?:start )?(ask|projects|experience|resume|resources|questions)\b/.exec(
+      /^\/(?:start )?(ask|projects|experience|resume|resources|questions|jobs|saved|recap|apply-\d+)\b/.exec(
         text ?? '',
       )?.[1];
     await ctx.replyWithHTML(
@@ -131,6 +140,7 @@ export class SubscriptionService {
       return;
     }
     await ctx.answerCbQuery('Thank you for joining!');
+    if (!admin) this.stats.track('gate_joined');
     // The invitation is done. An old message can no longer be deleted.
     await ctx.deleteMessage().catch(() => undefined);
     await this.menu.welcome(ctx);

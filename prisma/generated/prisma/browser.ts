@@ -67,3 +67,35 @@ export type Referral = Prisma.ReferralModel
  * One distinct friend who joined via a referral link (stored as a SHA-256 hash).
  */
 export type ReferralJoin = Prisma.ReferralJoinModel
+/**
+ * Model PendingSubmission
+ * A subscriber submission (resource or interview question) waiting for admin approval.
+ * Stores the contributor's display label so the admin can credit and track contributions.
+ */
+export type PendingSubmission = Prisma.PendingSubmissionModel
+/**
+ * Model BotStat
+ * Anonymous daily aggregate counters for bot usage and content gaps.
+ * Never stores user ids, names, or raw messages.
+ */
+export type BotStat = Prisma.BotStatModel
+/**
+ * Model Job
+ * A job or internship opportunity posted by the admin.
+ */
+export type Job = Prisma.JobModel
+/**
+ * Model JobApplication
+ * One subscriber's CV application for a Job.
+ */
+export type JobApplication = Prisma.JobApplicationModel
+/**
+ * Model Bookmark
+ * A subscriber's saved article, resource, or job for their personal reading list.
+ */
+export type Bookmark = Prisma.BookmarkModel
+/**
+ * Model WeeklyRecap
+ * Cached weekly digest (generated once with a 1-sentence AI summary and reused for everyone).
+ */
+export type WeeklyRecap = Prisma.WeeklyRecapModel
