@@ -19,6 +19,7 @@ const queue = [];
 let updateId = 1;
 let polls = 0;
 let pollError = null;
+let pollHangs = false;
 let editsFail = false;
 /** Chat the fake Telegram refuses to deliver to, once or for a while. */
 let unreachable = null;
@@ -99,6 +100,7 @@ const server = createServer(async (req, res) => {
   }
   if (method === 'getUpdates') {
     polls += 1;
+    if (pollHangs) return; // Never answered.
     if (pollError) return fail(pollError, 'Conflict');
     if (!queue.length) await sleep(50);
     return ok(queue.splice(0));
@@ -907,6 +909,20 @@ try {
       assert.equal(await within(bot.exited, '409 exit'), 1);
       assert.match(output, /Another copy/);
       pollError = null;
+    },
+    'a frozen connection means restart, a quiet channel does not': async () => {
+      bot = startBot({ ...env, FROZEN_AFTER_S: '6' });
+      const ended = bot.exited.then((code) => ({ code }));
+      const running = async () => {
+        while (!output.includes('is running')) await sleep(50);
+      };
+      await within(Promise.race([running(), ended]), 'startup');
+      assert.equal(await Promise.race([ended, sleep(9000)]), undefined);
+      pollHangs = true;
+      assert.deepEqual(await within(ended, 'freeze exit'), { code: 1 });
+      assert.match(output, /No answer from Telegram for 6 seconds/);
+      pollHangs = false;
+      calls.length = 0;
     },
     'a bad token or incomplete .env means stop': async () => {
       bot = startBot({ ...env, BOT_TOKEN: 'bad' });
