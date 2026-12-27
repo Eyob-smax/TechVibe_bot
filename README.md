@@ -21,10 +21,10 @@ In a private chat, the bot is for subscribers of the channel. Everyone else gets
 
 Subscribers can:
 
-- **Use the buttons:** `/start` puts eight buttons under the text field: projects, experience and resume, the last 5 posts, articles by topic, facts about Eyob, what Eyob loves, the channel, and the question box. The facts are in `src/bot/utils/facts.ts`. The last posts come from the channel's public page, because bots cannot read a channel's history.
+- **Use the buttons:** `/start` puts five buttons under the text field: projects, experience and resume, the last 5 posts, articles by topic, and the question box. Below the welcome, and with `/about`, are the channel and facts about Eyob. The facts are in `src/bot/utils/facts.ts`. The last posts come from the channel's public page, because bots cannot read a channel's history.
 
 - **Look through the portfolio:** projects by group, each a card with a picture, links and arrows; jobs, skills, education, contact and the resume. `?start=projects`, `?start=experience` and `?start=resume` open them from a link. `src/bot/portfolio/content.ts` is an exact copy of `src/content.ts` in the Portfolio repo, so copy it again after a change there. A new project also needs `assets/projects/<slug>.jpg`, 1280 by 800. The resume comes from the website.
-- **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
+- **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it. The admin also gets a button that posts the news on the channel, tagged `#articles` and without a link preview.
 - **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
 
 ### Posting by voice

@@ -30,13 +30,7 @@ import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
   { command: 'start', description: 'Show the buttons' },
-  { command: 'projects', description: 'Projects, with pictures' },
-  { command: 'experience', description: 'Jobs, skills and education' },
-  { command: 'resume', description: 'The resume as a PDF' },
-  { command: 'posts', description: 'The last 5 posts' },
-  { command: 'eyob', description: 'Facts about Eyob' },
-  { command: 'channel', description: 'About the channel' },
-  { command: 'ask', description: 'Ask Eyob something, without your name' },
+  { command: 'about', description: 'About Eyob and the channel' },
   { command: 'help', description: 'What I can do' },
   { command: 'rules', description: 'How I handle channel posts' },
 ];
@@ -161,16 +155,6 @@ export class BotUpdate {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.posts);
   }
 
-  @Command('eyob')
-  async onEyob(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.eyob);
-  }
-
-  @Command('channel')
-  async onChannel(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.channel);
-  }
-
   @Hears(MENU_LABELS)
   async onMenu(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
@@ -217,9 +201,7 @@ export class BotUpdate {
 
   @Command('about')
   async onAbout(@Ctx() ctx: Context) {
-    await ctx.reply(
-      'I look after the @devwitheyob channel: I tag new posts, save articles to the dev journal on the portfolio, and suggest grammar fixes. I also pass on anonymous questions and find old articles.',
-    );
+    await this.menu.sendAbout(ctx);
   }
 
   @Command('rules')
@@ -268,7 +250,12 @@ export class BotUpdate {
           : 'I found no article or news about that. Try one topic, like Redis, or send /ask to ask Eyob.',
       );
     }
-    for (const item of news) await ctx.replyWithHTML(item);
+    for (const item of news) {
+      await ctx.replyWithHTML(item, {
+        link_preview_options: { is_disabled: true },
+        ...(this.questions.isAdmin(ctx) && this.drafts.postButton()),
+      });
+    }
   }
 
   /** Photos, voice notes and so on: something the bot asked for, or a new post. */

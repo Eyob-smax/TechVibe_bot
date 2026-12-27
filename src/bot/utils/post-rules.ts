@@ -9,6 +9,9 @@ export const ARTICLE_TAG = '#ArticleOfTheDay';
 /** Enough to be found by, few enough not to look like spam. */
 const MAX_SUGGESTED_TAGS = 3;
 
+/** For news from elsewhere. Eyob's own articles have ARTICLE_TAG. */
+export const NEWS_TAG = '#articles';
+
 /** Misspellings seen on the channel, in lower case. */
 const TAG_CORRECTIONS: Record<string, string> = {
   '#techvibe': CHANNEL_TAG,

@@ -38,10 +38,10 @@ export class MenuService {
     // Telegram sends a name as typed, and this message is plain text.
     const name = ctx.from?.first_name;
     await ctx.reply(
-      `👋 Welcome${name ? `, ${name}` : ''}!\n\nI am the bot of ${CHANNEL_MENTION}. Use the buttons below to see Eyob's projects and experience, read the last posts, find an article, or ask a question without your name.\n\nYou can also just type a topic, like Redis.`,
+      `👋 Welcome${name ? `, ${name}` : ''}!\n\nI am the bot of ${CHANNEL_MENTION}. Use the buttons at the bottom to look around, or ask Eyob something without your name.\n\nYou can also just type a topic, like Redis.`,
       mainKeyboard(),
     );
-    await this.sendFact(ctx, 'channel', 0);
+    await this.sendAbout(ctx);
   }
 
   /** What a link like t.me/<bot>?start=projects opens. */
@@ -67,12 +67,6 @@ export class MenuService {
         return this.sendPosts(ctx);
       case MENU.articles:
         return this.sendTopics(ctx);
-      case MENU.eyob:
-        return this.sendFact(ctx, 'eyob');
-      case MENU.love:
-        return this.sendFact(ctx, 'love');
-      case MENU.channel:
-        return this.sendChannel(ctx);
       case MENU.ask:
         return this.questions.prompt(ctx);
     }
@@ -87,6 +81,12 @@ export class MenuService {
       await ctx.answerCbQuery();
       const screen = this.factScreen(fact[1] as FactKind, Number(fact[2]));
       await ctx.editMessageText(screen.text, screen.extra);
+      return true;
+    }
+    if (data === 'menu:about') {
+      await ctx.answerCbQuery();
+      const { text, extra } = await this.aboutScreen();
+      await ctx.editMessageText(text, extra);
       return true;
     }
     if (data === 'menu:posts') {
@@ -133,10 +133,17 @@ export class MenuService {
     );
   }
 
-  private async sendChannel(ctx: Context) {
+  /** Who and what this is, with the way into the facts. */
+  async sendAbout(ctx: Context) {
+    this.expectations.clear(ctx);
+    const { text, extra } = await this.aboutScreen();
+    await ctx.reply(text, extra);
+  }
+
+  private async aboutScreen() {
     const subscribers = await this.channel.subscribers();
-    await ctx.replyWithHTML(
-      [
+    return {
+      text: [
         `📢 <b>DevWithEyob</b> (${CHANNEL_MENTION})`,
         '',
         'Tech, building projects, jobs and what Eyob learns along the way.',
@@ -146,23 +153,19 @@ export class MenuService {
           ? [`Subscribers: ${subscribers.toLocaleString('en-US')}`]
           : []),
       ].join('\n'),
-      {
+      extra: {
+        parse_mode: 'HTML' as const,
         ...NO_PREVIEW,
         ...Markup.inlineKeyboard([
           [
-            button.callback('🎲 A channel fact', 'fact:channel:1'),
-            button.callback('📰 Last 5 posts', 'menu:posts'),
+            button.callback('👤 About Eyob', 'fact:eyob:0'),
+            button.callback('❤️ What Eyob loves', 'fact:love:0'),
           ],
+          [button.callback('🎲 Channel facts', 'fact:channel:1')],
           [button.url('Share it with a friend', shareUrl())],
         ]),
       },
-    );
-  }
-
-  private async sendFact(ctx: Context, kind: FactKind, index?: number) {
-    const start = index ?? Math.floor(Math.random() * FACTS[kind].length);
-    const screen = this.factScreen(kind, start);
-    await ctx.reply(screen.text, screen.extra);
+    };
   }
 
   /** The button carries the next number, so facts come round without repeats. */
@@ -180,13 +183,19 @@ export class MenuService {
       ...(postId
         ? [[button.url('See the post', `${CHANNEL_URL}/${postId}`)]]
         : []),
-      kind === 'channel'
-        ? [button.callback('📰 Last 5 posts', 'menu:posts')]
-        : [
-            button.url('Portfolio', PORTFOLIO_URL),
-            button.url('GitHub', 'https://github.com/Eyob-smax'),
-            button.url('LinkedIn', 'https://www.linkedin.com/in/eyob-simachew'),
-          ],
+      ...(kind === 'eyob'
+        ? [
+            [
+              button.url('Portfolio', PORTFOLIO_URL),
+              button.url('GitHub', 'https://github.com/Eyob-smax'),
+              button.url(
+                'LinkedIn',
+                'https://www.linkedin.com/in/eyob-simachew',
+              ),
+            ],
+          ]
+        : []),
+      [button.callback('⬅️ Back', 'menu:about')],
     ];
     return {
       text: `${TITLES[kind]}\n\n${escapeHtml(text)}`,

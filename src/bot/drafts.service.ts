@@ -14,6 +14,7 @@ interface Draft {
   message_id: number;
   text?: string;
   entities?: TextEntity[];
+  link_preview_options?: { is_disabled?: boolean };
 }
 
 const errorMessage = (error: unknown) =>
@@ -35,6 +36,13 @@ export class DraftsService {
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
+  }
+
+  /** The button for something that is already a finished post. */
+  postButton() {
+    return Markup.inlineKeyboard([
+      Markup.button.callback('📣 Post it on the channel', POST_BUTTON),
+    ]);
   }
 
   /** Shows a finished post with its buttons. Returns whether it could be one. */
@@ -104,6 +112,7 @@ export class DraftsService {
       // The draft is the post: what you saw is exactly what goes out.
       sent = (await this.bot.telegram.sendMessage(this.channelId, draft.text!, {
         entities: draft.entities as never,
+        link_preview_options: draft.link_preview_options,
       })) as unknown as ChannelPost;
     } catch (error) {
       this.logger.error(`Could not post a draft: ${errorMessage(error)}`);
