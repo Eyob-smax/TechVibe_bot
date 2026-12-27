@@ -1,0 +1,114 @@
+import { findSecret } from './post-rules.js';
+import { escapeHtml } from './post-text.js';
+import {
+  InterviewQuestionInput,
+  validateQuestion,
+} from './interview-question.js';
+import {
+  normalizeCategory,
+  RESOURCE_CATEGORIES,
+  ResourceInput,
+} from './resources-format.js';
+
+export type SubmissionKind = 'resource' | 'interview_question';
+
+export function findResourceSecret(data: ResourceInput): string | undefined {
+  return findSecret(
+    [data.title, data.url, data.note].filter(Boolean).join('\n'),
+  );
+}
+
+export function findQuestionSecret(
+  data: InterviewQuestionInput,
+): string | undefined {
+  return findSecret(
+    [data.question, ...data.options, data.explanation]
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+export function formatResourceReview(id: number, data: ResourceInput): string {
+  const lines = [
+    `📥 <b>Resource submission #${id}</b>`,
+    '',
+    `<b>Category:</b> ${RESOURCE_CATEGORIES[data.category]}`,
+    `<b>Title:</b> ${escapeHtml(data.title)}`,
+    ...(data.url ? [`<b>URL:</b> ${escapeHtml(data.url)}`] : []),
+    ...(data.note ? [`<b>Note:</b> ${escapeHtml(data.note)}`] : []),
+  ];
+  return lines.join('\n');
+}
+
+export function formatQuestionReview(
+  id: number,
+  data: InterviewQuestionInput,
+): string {
+  const options = data.options.map(
+    (option, index) =>
+      `${index === data.correctOptionId ? '✅' : '•'} ${escapeHtml(option)}`,
+  );
+  const lines = [
+    `📥 <b>Interview question submission #${id}</b>`,
+    '',
+    `<b>Q:</b> ${escapeHtml(data.question)}`,
+    '',
+    ...options,
+    ...(data.explanation
+      ? ['', `<b>Explanation:</b> ${escapeHtml(data.explanation)}`]
+      : []),
+  ];
+  return lines.join('\n');
+}
+
+export function parseStoredResource(
+  payload: unknown,
+): ResourceInput | undefined {
+  if (!payload || typeof payload !== 'object') return;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.category !== 'string' || typeof record.title !== 'string') {
+    return;
+  }
+  const category = normalizeCategory(record.category);
+  const title = record.title.trim();
+  if (!category || !title) return;
+
+  const url =
+    typeof record.url === 'string' && /^https?:\/\//i.test(record.url)
+      ? record.url
+      : undefined;
+  const note =
+    typeof record.note === 'string' && record.note.trim()
+      ? record.note.trim()
+      : undefined;
+  return {
+    category,
+    title,
+    ...(url ? { url } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
+export function parseStoredQuestion(
+  payload: unknown,
+): InterviewQuestionInput | undefined {
+  if (!payload || typeof payload !== 'object') return;
+  const record = payload as Record<string, unknown>;
+  if (
+    typeof record.question !== 'string' ||
+    !Array.isArray(record.options) ||
+    !record.options.every((opt) => typeof opt === 'string') ||
+    typeof record.correctOptionId !== 'number'
+  ) {
+    return;
+  }
+  const explanation =
+    typeof record.explanation === 'string' ? record.explanation : undefined;
+  const checked = validateQuestion({
+    question: record.question,
+    options: record.options,
+    correctOptionId: record.correctOptionId,
+    explanation,
+  });
+  return checked.ok ? checked.data : undefined;
+}
