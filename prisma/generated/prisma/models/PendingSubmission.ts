@@ -15,7 +15,7 @@ import type * as Prisma from "../internal/prismaNamespace.js"
 /**
  * Model PendingSubmission
  * A subscriber submission (resource or interview question) waiting for admin approval.
- * Never stores who submitted it.
+ * Stores the contributor's display label so the admin can credit and track contributions.
  */
 export type PendingSubmissionModel = runtime.Types.Result.DefaultSelection<Prisma.$PendingSubmissionPayload>
 
@@ -38,6 +38,7 @@ export type PendingSubmissionSumAggregateOutputType = {
 export type PendingSubmissionMinAggregateOutputType = {
   id: number | null
   kind: string | null
+  contributor: string | null
   status: string | null
   createdAt: Date | null
 }
@@ -45,6 +46,7 @@ export type PendingSubmissionMinAggregateOutputType = {
 export type PendingSubmissionMaxAggregateOutputType = {
   id: number | null
   kind: string | null
+  contributor: string | null
   status: string | null
   createdAt: Date | null
 }
@@ -53,6 +55,7 @@ export type PendingSubmissionCountAggregateOutputType = {
   id: number
   kind: number
   payload: number
+  contributor: number
   status: number
   createdAt: number
   _all: number
@@ -70,6 +73,7 @@ export type PendingSubmissionSumAggregateInputType = {
 export type PendingSubmissionMinAggregateInputType = {
   id?: true
   kind?: true
+  contributor?: true
   status?: true
   createdAt?: true
 }
@@ -77,6 +81,7 @@ export type PendingSubmissionMinAggregateInputType = {
 export type PendingSubmissionMaxAggregateInputType = {
   id?: true
   kind?: true
+  contributor?: true
   status?: true
   createdAt?: true
 }
@@ -85,6 +90,7 @@ export type PendingSubmissionCountAggregateInputType = {
   id?: true
   kind?: true
   payload?: true
+  contributor?: true
   status?: true
   createdAt?: true
   _all?: true
@@ -180,6 +186,7 @@ export type PendingSubmissionGroupByOutputType = {
   id: number
   kind: string
   payload: runtime.JsonValue
+  contributor: string | null
   status: string
   createdAt: Date
   _count: PendingSubmissionCountAggregateOutputType | null
@@ -211,6 +218,7 @@ export type PendingSubmissionWhereInput = {
   id?: Prisma.IntFilter<"PendingSubmission"> | number
   kind?: Prisma.StringFilter<"PendingSubmission"> | string
   payload?: Prisma.JsonFilter<"PendingSubmission">
+  contributor?: Prisma.StringNullableFilter<"PendingSubmission"> | string | null
   status?: Prisma.StringFilter<"PendingSubmission"> | string
   createdAt?: Prisma.DateTimeFilter<"PendingSubmission"> | Date | string
 }
@@ -219,6 +227,7 @@ export type PendingSubmissionOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   payload?: Prisma.SortOrder
+  contributor?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -230,6 +239,7 @@ export type PendingSubmissionWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.PendingSubmissionWhereInput | Prisma.PendingSubmissionWhereInput[]
   kind?: Prisma.StringFilter<"PendingSubmission"> | string
   payload?: Prisma.JsonFilter<"PendingSubmission">
+  contributor?: Prisma.StringNullableFilter<"PendingSubmission"> | string | null
   status?: Prisma.StringFilter<"PendingSubmission"> | string
   createdAt?: Prisma.DateTimeFilter<"PendingSubmission"> | Date | string
 }, "id">
@@ -238,6 +248,7 @@ export type PendingSubmissionOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   payload?: Prisma.SortOrder
+  contributor?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.PendingSubmissionCountOrderByAggregateInput
@@ -254,6 +265,7 @@ export type PendingSubmissionScalarWhereWithAggregatesInput = {
   id?: Prisma.IntWithAggregatesFilter<"PendingSubmission"> | number
   kind?: Prisma.StringWithAggregatesFilter<"PendingSubmission"> | string
   payload?: Prisma.JsonWithAggregatesFilter<"PendingSubmission">
+  contributor?: Prisma.StringNullableWithAggregatesFilter<"PendingSubmission"> | string | null
   status?: Prisma.StringWithAggregatesFilter<"PendingSubmission"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PendingSubmission"> | Date | string
 }
@@ -261,6 +273,7 @@ export type PendingSubmissionScalarWhereWithAggregatesInput = {
 export type PendingSubmissionCreateInput = {
   kind: string
   payload: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: string | null
   status?: string
   createdAt?: Date | string
 }
@@ -269,6 +282,7 @@ export type PendingSubmissionUncheckedCreateInput = {
   id?: number
   kind: string
   payload: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: string | null
   status?: string
   createdAt?: Date | string
 }
@@ -276,6 +290,7 @@ export type PendingSubmissionUncheckedCreateInput = {
 export type PendingSubmissionUpdateInput = {
   kind?: Prisma.StringFieldUpdateOperationsInput | string
   payload?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -284,6 +299,7 @@ export type PendingSubmissionUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   kind?: Prisma.StringFieldUpdateOperationsInput | string
   payload?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -292,6 +308,7 @@ export type PendingSubmissionCreateManyInput = {
   id?: number
   kind: string
   payload: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: string | null
   status?: string
   createdAt?: Date | string
 }
@@ -299,6 +316,7 @@ export type PendingSubmissionCreateManyInput = {
 export type PendingSubmissionUpdateManyMutationInput = {
   kind?: Prisma.StringFieldUpdateOperationsInput | string
   payload?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -307,6 +325,7 @@ export type PendingSubmissionUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   kind?: Prisma.StringFieldUpdateOperationsInput | string
   payload?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  contributor?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -315,6 +334,7 @@ export type PendingSubmissionCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   kind?: Prisma.SortOrder
   payload?: Prisma.SortOrder
+  contributor?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -326,6 +346,7 @@ export type PendingSubmissionAvgOrderByAggregateInput = {
 export type PendingSubmissionMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   kind?: Prisma.SortOrder
+  contributor?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -333,6 +354,7 @@ export type PendingSubmissionMaxOrderByAggregateInput = {
 export type PendingSubmissionMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   kind?: Prisma.SortOrder
+  contributor?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -347,6 +369,7 @@ export type PendingSubmissionSelect<ExtArgs extends runtime.Types.Extensions.Int
   id?: boolean
   kind?: boolean
   payload?: boolean
+  contributor?: boolean
   status?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["pendingSubmission"]>
@@ -355,6 +378,7 @@ export type PendingSubmissionSelectCreateManyAndReturn<ExtArgs extends runtime.T
   id?: boolean
   kind?: boolean
   payload?: boolean
+  contributor?: boolean
   status?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["pendingSubmission"]>
@@ -363,6 +387,7 @@ export type PendingSubmissionSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   id?: boolean
   kind?: boolean
   payload?: boolean
+  contributor?: boolean
   status?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["pendingSubmission"]>
@@ -371,11 +396,12 @@ export type PendingSubmissionSelectScalar = {
   id?: boolean
   kind?: boolean
   payload?: boolean
+  contributor?: boolean
   status?: boolean
   createdAt?: boolean
 }
 
-export type PendingSubmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "kind" | "payload" | "status" | "createdAt", ExtArgs["result"]["pendingSubmission"]>
+export type PendingSubmissionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "kind" | "payload" | "contributor" | "status" | "createdAt", ExtArgs["result"]["pendingSubmission"]>
 
 export type $PendingSubmissionPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "PendingSubmission"
@@ -384,6 +410,7 @@ export type $PendingSubmissionPayload<ExtArgs extends runtime.Types.Extensions.I
     id: number
     kind: string
     payload: runtime.JsonValue
+    contributor: string | null
     status: string
     createdAt: Date
   }, ExtArgs["result"]["pendingSubmission"]>
@@ -812,6 +839,7 @@ export interface PendingSubmissionFieldRefs {
   readonly id: Prisma.FieldRef<"PendingSubmission", 'Int'>
   readonly kind: Prisma.FieldRef<"PendingSubmission", 'String'>
   readonly payload: Prisma.FieldRef<"PendingSubmission", 'Json'>
+  readonly contributor: Prisma.FieldRef<"PendingSubmission", 'String'>
   readonly status: Prisma.FieldRef<"PendingSubmission", 'String'>
   readonly createdAt: Prisma.FieldRef<"PendingSubmission", 'DateTime'>
 }

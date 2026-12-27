@@ -61,7 +61,8 @@ export const ModelName = {
   InterviewQuestion: 'InterviewQuestion',
   Referral: 'Referral',
   ReferralJoin: 'ReferralJoin',
-  PendingSubmission: 'PendingSubmission'
+  PendingSubmission: 'PendingSubmission',
+  BotStat: 'BotStat'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -188,11 +189,22 @@ export const PendingSubmissionScalarFieldEnum = {
   id: 'id',
   kind: 'kind',
   payload: 'payload',
+  contributor: 'contributor',
   status: 'status',
   createdAt: 'createdAt'
 } as const
 
 export type PendingSubmissionScalarFieldEnum = (typeof PendingSubmissionScalarFieldEnum)[keyof typeof PendingSubmissionScalarFieldEnum]
+
+
+export const BotStatScalarFieldEnum = {
+  day: 'day',
+  event: 'event',
+  target: 'target',
+  count: 'count'
+} as const
+
+export type BotStatScalarFieldEnum = (typeof BotStatScalarFieldEnum)[keyof typeof BotStatScalarFieldEnum]
 
 
 export const SortOrder = {

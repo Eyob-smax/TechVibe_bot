@@ -106,13 +106,26 @@ model ReferralJoin {
 }
 
 /// A subscriber submission (resource or interview question) waiting for admin approval.
-/// Never stores who submitted it.
+/// Stores the contributor's display label so the admin can credit and track contributions.
 model PendingSubmission {
-  id        Int      @id @default(autoincrement())
-  kind      String
-  payload   Json
-  status    String   @default("pending")
-  createdAt DateTime @default(now())
+  id          Int      @id @default(autoincrement())
+  kind        String
+  payload     Json
+  contributor String?
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
 
   @@index([status, createdAt])
+}
+
+/// Anonymous daily aggregate counters for bot usage and content gaps.
+/// Never stores user ids, names, or raw messages.
+model BotStat {
+  day    String
+  event  String
+  target String @default("")
+  count  Int    @default(0)
+
+  @@id([day, event, target])
+  @@index([event, day])
 }

@@ -394,7 +394,8 @@ export const ModelName = {
   InterviewQuestion: 'InterviewQuestion',
   Referral: 'Referral',
   ReferralJoin: 'ReferralJoin',
-  PendingSubmission: 'PendingSubmission'
+  PendingSubmission: 'PendingSubmission',
+  BotStat: 'BotStat'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -410,7 +411,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1228,6 +1229,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    BotStat: {
+      payload: Prisma.$BotStatPayload<ExtArgs>
+      fields: Prisma.BotStatFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.BotStatFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.BotStatFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        findFirst: {
+          args: Prisma.BotStatFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.BotStatFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        findMany: {
+          args: Prisma.BotStatFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>[]
+        }
+        create: {
+          args: Prisma.BotStatCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        createMany: {
+          args: Prisma.BotStatCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.BotStatCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>[]
+        }
+        delete: {
+          args: Prisma.BotStatDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        update: {
+          args: Prisma.BotStatUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        deleteMany: {
+          args: Prisma.BotStatDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.BotStatUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.BotStatUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>[]
+        }
+        upsert: {
+          args: Prisma.BotStatUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotStatPayload>
+        }
+        aggregate: {
+          args: Prisma.BotStatAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateBotStat>
+        }
+        groupBy: {
+          args: Prisma.BotStatGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotStatGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.BotStatCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotStatCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1375,11 +1450,22 @@ export const PendingSubmissionScalarFieldEnum = {
   id: 'id',
   kind: 'kind',
   payload: 'payload',
+  contributor: 'contributor',
   status: 'status',
   createdAt: 'createdAt'
 } as const
 
 export type PendingSubmissionScalarFieldEnum = (typeof PendingSubmissionScalarFieldEnum)[keyof typeof PendingSubmissionScalarFieldEnum]
+
+
+export const BotStatScalarFieldEnum = {
+  day: 'day',
+  event: 'event',
+  target: 'target',
+  count: 'count'
+} as const
+
+export type BotStatScalarFieldEnum = (typeof BotStatScalarFieldEnum)[keyof typeof BotStatScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -1617,6 +1703,7 @@ export type GlobalOmitConfig = {
   referral?: Prisma.ReferralOmit
   referralJoin?: Prisma.ReferralJoinOmit
   pendingSubmission?: Prisma.PendingSubmissionOmit
+  botStat?: Prisma.BotStatOmit
 }
 
 /* Types for Logging */

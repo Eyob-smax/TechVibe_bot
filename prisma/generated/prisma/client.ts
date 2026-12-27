@@ -92,6 +92,12 @@ export type ReferralJoin = Prisma.ReferralJoinModel
 /**
  * Model PendingSubmission
  * A subscriber submission (resource or interview question) waiting for admin approval.
- * Never stores who submitted it.
+ * Stores the contributor's display label so the admin can credit and track contributions.
  */
 export type PendingSubmission = Prisma.PendingSubmissionModel
+/**
+ * Model BotStat
+ * Anonymous daily aggregate counters for bot usage and content gaps.
+ * Never stores user ids, names, or raw messages.
+ */
+export type BotStat = Prisma.BotStatModel
