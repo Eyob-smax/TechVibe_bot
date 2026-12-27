@@ -85,7 +85,8 @@ describe('resources format', () => {
     );
     expect(userScreen.text).toContain('3 curated resources');
     expect(userScreen.text).not.toContain('/addresource');
-    expect(userScreen.buttons).toHaveLength(4);
+    expect(userScreen.buttons).toHaveLength(5);
+    expect(userScreen.buttons[4][0].text).toBe('➕ Suggest a resource');
 
     const adminScreen = resourcesHomeScreen(
       { books: 0, videos: 0, links: 0, interview: 0 },
@@ -93,6 +94,7 @@ describe('resources format', () => {
     );
     expect(adminScreen.text).toContain('No resources added yet');
     expect(adminScreen.text).toContain('/addresource');
+    expect(adminScreen.buttons[4][0].text).toBe('➕ Add a resource');
   });
 
   it('escapes HTML, shows admin ids, and paginates', () => {

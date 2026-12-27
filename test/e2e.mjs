@@ -937,8 +937,8 @@ try {
       assert.ok(calls.every((c) => /do not know that command/.test(c.text)));
     },
     'resources can be added, browsed and deleted': async () => {
-      message('/addresource books | DDIA | https://dataintensive.net');
       message('/delresource 1');
+      message('/pending');
       assert.ok(
         (await settle()).every((c) => /do not know that command/.test(c.text)),
       );
@@ -966,7 +966,6 @@ try {
     },
     'interview questions unlock after inviting 2 distinct friends':
       async () => {
-        message('/addquestion Q?\n- A *\n- B');
         message('/delquestion 1');
         assert.ok(
           (await settle()).every((c) =>
@@ -1043,6 +1042,154 @@ try {
         // Admin can always delete a question.
         message('/delquestion 5', { from: ADMIN });
         assert.match((await settle())[0].text, /Deleted interview question #5/);
+      },
+    'community submissions require admin verification and approval':
+      async () => {
+        // 1. Non-admin /addresource queues a pending submission, not a live Resource.
+        message(
+          '/addresource links | MDN Web Docs | https://developer.mozilla.org | Great docs',
+          { from: 5 },
+        );
+        const resCalls = await settle();
+        const reviewCard = resCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        const userConfirm = resCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.match(reviewCard.text, /Resource submission #1/);
+        assert.match(reviewCard.text, /MDN Web Docs/);
+        assert.match(userConfirm.text, /Sent to Eyob for review/);
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '1');
+        assert.equal(sql('SELECT count(*) FROM "PendingSubmission"'), '1');
+
+        // 2. Non-admin cannot approve.
+        callback(5, 'sub:approve:1', sent(reviewCard));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '1');
+
+        // 3. Admin double-tapping Approve inserts exactly once.
+        callback(ADMIN, 'sub:approve:1', sent(reviewCard));
+        callback(ADMIN, 'sub:approve:1', sent(reviewCard));
+        const approveCalls = await settle();
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '2');
+        assert.ok(
+          approveCalls.some(
+            (c) => c.method === 'editMessageText' && /Approved/.test(c.text),
+          ),
+        );
+        assert.ok(
+          approveCalls.some(
+            (c) => c.method === 'answerCallbackQuery' && /Already/.test(c.text),
+          ),
+        );
+
+        // Approved resource is now visible under Resources -> Links.
+        message('Resources', { from: 5 });
+        const [resHome] = await settle();
+        callback(5, 'res:cat:links:0', sent(resHome));
+        const linksScreen = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(linksScreen.text, /MDN Web Docs/);
+
+        // 4. Non-admin using Suggest button -> Admin Reject does NOT publish.
+        callback(5, 'res:add', sent(resHome));
+        assert.match((await settle()).at(-1).text, /verification/);
+        message('books | Bad Book | https://bad.example | Skip me', {
+          from: 5,
+        });
+        const badCalls = await settle();
+        const badCard = badCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(badCard.text, /Resource submission #2/);
+        callback(ADMIN, 'sub:reject:2', sent(badCard));
+        const rejEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(rejEdit.text, /Rejected/);
+        assert.equal(sql('SELECT count(*) FROM "Resource"'), '2');
+        assert.equal(
+          sql('SELECT status FROM "PendingSubmission" WHERE id = 2'),
+          'rejected',
+        );
+
+        // 5. Non-admin /addquestion text and native Quiz Poll go to review.
+        message(
+          '/addquestion Community Q?\n- Nope\n- Yep *\n> Community explanation',
+          { from: 5 },
+        );
+        const qCalls = await settle();
+        const qCard = qCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(qCard.text, /Interview question submission #3/);
+        assert.match(qCard.text, /✅ Yep/);
+        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '4');
+
+        // Non-admin regular (non-quiz) poll gets corrected without bothering admin.
+        message(undefined, {
+          from: 5,
+          poll: {
+            type: 'regular',
+            question: 'Pick one',
+            options: [{ text: 'A' }, { text: 'B' }],
+          },
+        });
+        const regCalls = await settle();
+        assert.equal(regCalls.length, 1);
+        assert.match(regCalls[0].text, /Switch the poll to Quiz mode/);
+
+        // Non-admin native Quiz Poll goes to review queue.
+        message(undefined, {
+          from: 5,
+          poll: {
+            type: 'quiz',
+            question: 'Poll Q?',
+            options: [{ text: 'Wrong' }, { text: 'Right' }],
+            correct_option_id: 1,
+            explanation: 'Poll explanation',
+          },
+        });
+        const pollCalls = await settle();
+        const pollCard = pollCalls.find((c) => c.chat_id === ADMIN);
+        assert.match(pollCard.text, /Interview question submission #4/);
+
+        // 6. /pending lists the 2 waiting submissions for admin.
+        message('/pending', { from: ADMIN });
+        const pendCalls = await settle();
+        assert.match(pendCalls[0].text, /2 pending submissions/);
+        assert.equal(pendCalls.length, 3);
+
+        // Admin approves submission #3 (text question).
+        callback(ADMIN, 'sub:approve:3', sent(qCard));
+        await settle();
+        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '5');
+
+        // 7. Submission with a secret is rejected immediately without notifying admin.
+        const secret = 'ghp_' + 'a1'.repeat(18);
+        message(
+          `/addresource links | Secret | https://example.com | ${secret}`,
+          { from: 5 },
+        );
+        const secCalls = await settle();
+        assert.equal(secCalls.length, 1);
+        assert.match(secCalls[0].text, /GitHub token/);
+        assert.ok(!secCalls[0].text.includes(secret));
+
+        // 8. Rate limit: 5 submissions/hour per user (separate user 9).
+        for (let i = 1; i <= 6; i++) {
+          message(`/addresource links | Item ${i} | https://example.com/${i}`, {
+            from: 9,
+          });
+        }
+        const rateCalls = await settle();
+        assert.equal(rateCalls.filter((c) => c.chat_id === ADMIN).length, 5);
+        assert.ok(
+          rateCalls.some(
+            (c) => c.chat_id === 9 && /5 submissions an hour/.test(c.text),
+          ),
+        );
       },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
