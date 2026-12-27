@@ -1486,15 +1486,68 @@ try {
           (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
         );
         assert.match(adminConfirm.text, /auto-rejected 1 other pending/);
+        const chPrompt = apprCalls.find(
+          (c) =>
+            c.method === 'sendMessage' &&
+            c.chat_id === ADMIN &&
+            /Update or remove the channel post/.test(c.text),
+        );
+        assert.ok(chPrompt, 'admin should be prompted about channel post');
+        const chPromptBtns = chPrompt.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          chPromptBtns.some((b) => b.callback_data === 'job:ch_closed:1'),
+        );
+        assert.ok(
+          chPromptBtns.some((b) => b.callback_data === 'job:ch_delete:1'),
+        );
 
-        // 10. Admin checks /applicants 1 and closes job 1.
+        // 10. Admin checks /applicants 1 and closes job 1 with channel post choices.
         message('/applicants 1', { from: ADMIN });
         const [listMsg] = await settle();
         assert.match(listMsg.text, /Applicants for Job #1/);
         assert.match(listMsg.text, /Approved/);
         assert.match(listMsg.text, /Rejected/);
         message('/closejob 1', { from: ADMIN });
-        assert.match((await settle()).at(-1).text, /Closed job #1/);
+        const closeReply = (await settle()).at(-1);
+        assert.match(closeReply.text, /Closed job #1/);
+        const closeBtns = closeReply.reply_markup.inline_keyboard.flat();
+        assert.ok(closeBtns.some((b) => b.callback_data === 'job:ch_closed:1'));
+        assert.ok(closeBtns.some((b) => b.callback_data === 'job:ch_delete:1'));
+
+        // Non-admin cannot edit or delete the channel post.
+        callback(5, 'job:ch_closed:1', sent(closeReply));
+        callback(5, 'job:ch_delete:1', sent(closeReply));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery', 'answerCallbackQuery'],
+        );
+
+        // Admin edits channel post to mark it CLOSED.
+        callback(ADMIN, 'job:ch_closed:1', sent(closeReply));
+        const closedEditCalls = await settle();
+        const chClosedEdit = closedEditCalls.find(
+          (c) => c.method === 'editMessageText' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chClosedEdit);
+        assert.equal(chClosedEdit.message_id, 999);
+        assert.match(chClosedEdit.text, /\[CLOSED\]/);
+        assert.match(chClosedEdit.text, /This position has been filled/);
+        assert.equal(chClosedEdit.reply_markup, undefined);
+
+        // Admin deletes the channel post and clears channelMessageId in DB.
+        callback(ADMIN, 'job:ch_delete:1', sent(chPrompt));
+        const delCalls = await settle();
+        const chDel = delCalls.find(
+          (c) => c.method === 'deleteMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chDel);
+        assert.equal(chDel.message_id, 999);
+        assert.equal(
+          sql(
+            'SELECT coalesce("channelMessageId"::text, \'\') FROM "Job" WHERE id = 1',
+          ),
+          '',
+        );
 
         // 11. Non-admin can submit a job for admin approval; approving posts it to the channel.
         message('/postjob Frontend Dev | Remote | Build React UI', { from: 5 });
@@ -1601,6 +1654,9 @@ try {
         );
         assert.ok(adminSyncDm);
         assert.match(adminSyncDm.text, /Job poster.*approved Application #4/);
+        const syncBtns = adminSyncDm.reply_markup.inline_keyboard.flat();
+        assert.ok(syncBtns.some((b) => b.callback_data === 'job:ch_closed:2'));
+        assert.ok(syncBtns.some((b) => b.callback_data === 'job:ch_delete:2'));
 
         // 15. Admin tapping Reject on stale card sees Already approved and does NOT overwrite or DM user 30.
         callback(ADMIN, 'app:reject:4', sent(adminFeDoc));
@@ -2095,6 +2151,36 @@ try {
         assert.equal(
           sql(`SELECT "channelMessageId" FROM "Job" WHERE id = ${goId}`),
           '999',
+        );
+
+        // /closejob <id> edit marks the channel post CLOSED; delete removes it.
+        message(`/closejob ${goId} edit`, { from: ADMIN });
+        const goEditCalls = await settle();
+        const goChEdit = goEditCalls.find(
+          (c) => c.method === 'editMessageText' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(goChEdit);
+        assert.match(goChEdit.text, /\[CLOSED\]/);
+        assert.equal(
+          sql(`SELECT status FROM "Job" WHERE id = ${goId}`),
+          'closed',
+        );
+
+        message(`/closejob ${goId} delete`, { from: ADMIN });
+        const goDelCalls = await settle();
+        assert.ok(
+          goDelCalls.some(
+            (c) =>
+              c.method === 'deleteMessage' &&
+              c.chat_id === '@devwitheyob' &&
+              c.message_id === 999,
+          ),
+        );
+        assert.equal(
+          sql(
+            `SELECT coalesce("channelMessageId"::text, '') FROM "Job" WHERE id = ${goId}`,
+          ),
+          '',
         );
       },
     'in a group it answers only /ask, by pointing to private': async () => {

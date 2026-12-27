@@ -15,6 +15,7 @@ import {
   applicationRecipientIds,
   formatApplicantDecision,
   formatApplicationCaption,
+  formatChannelJobClosed,
   formatChannelJobPost,
   formatChannelJobTeaser,
   formatJobCard,
@@ -134,11 +135,31 @@ export class JobsService {
     );
   }
 
+  private channelCloseButtons(jobId: number) {
+    return [
+      [callback('📝 Edit post & mark CLOSED', `job:ch_closed:${jobId}`)],
+      [callback('🗑️ Delete channel post', `job:ch_delete:${jobId}`)],
+      [callback('⏭️ Leave channel post as is', `job:ch_keep:${jobId}`)],
+    ];
+  }
+
   async handleCloseJobCommand(ctx: Context, args: string) {
     const isAdmin = this.questions.isAdmin(ctx);
-    const id = Number(args.trim());
+    const [idToken, modeToken] = args.trim().split(/\s+/);
+    const id = Number(idToken);
+    const mode = isAdmin ? modeToken?.toLowerCase() : undefined;
     if (!Number.isInteger(id) || id <= 0) {
-      await ctx.reply(isAdmin ? 'Use: /closejob <id>' : UNKNOWN_COMMAND);
+      await ctx.reply(
+        isAdmin ? 'Use: /closejob <id> [edit|delete]' : UNKNOWN_COMMAND,
+      );
+      return;
+    }
+    if (isAdmin && (mode === 'edit' || mode === 'closed')) {
+      await this.markChannelPostClosed(ctx, id, false);
+      return;
+    }
+    if (isAdmin && mode === 'delete') {
+      await this.deleteChannelJobPost(ctx, id, false);
       return;
     }
     const job = await this.database.job.findUnique({ where: { id } });
@@ -151,7 +172,14 @@ export class JobsService {
       return;
     }
     if (job.status === 'closed') {
-      await ctx.reply(`Job #${id} (${job.title}) is already closed.`);
+      if (isAdmin && job.channelMessageId) {
+        await ctx.reply(
+          `Job #${id} (${job.title}) is already closed. Choose what to do with the channel post:`,
+          Markup.inlineKeyboard(this.channelCloseButtons(id)),
+        );
+      } else {
+        await ctx.reply(`Job #${id} (${job.title}) is already closed.`);
+      }
       return;
     }
     await this.database.job.update({
@@ -176,13 +204,25 @@ export class JobsService {
         .sendMessage(
           this.adminId,
           `🔒 Job poster closed Job #${id} (${escapeHtml(job.title)}).`,
-          HTML,
+          {
+            ...HTML,
+            ...(job.channelMessageId
+              ? Markup.inlineKeyboard(this.channelCloseButtons(id))
+              : {}),
+          },
         )
         .catch((error) => {
           this.logger.warn(
             `Could not notify admin of job #${id} close: ${errorMessage(error)}`,
           );
         });
+    }
+    if (isAdmin && job.channelMessageId) {
+      await ctx.reply(
+        `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.\n\nChoose what to do with the channel post:`,
+        Markup.inlineKeyboard(this.channelCloseButtons(id)),
+      );
+      return;
     }
     await ctx.reply(
       `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.`,
@@ -408,7 +448,7 @@ export class JobsService {
     }
 
     const match =
-      /^job:(view|apply|skipnote|publish|tease|keep|discard|close):(\d+)$/.exec(
+      /^job:(view|apply|skipnote|publish|tease|keep|discard|close|ch_closed|ch_delete|ch_keep):(\d+)$/.exec(
         data,
       );
     if (!match) {
@@ -418,7 +458,15 @@ export class JobsService {
 
     const action = match[1];
     const jobId = Number(match[2]);
-    const adminOnly = ['publish', 'tease', 'keep', 'discard'].includes(action);
+    const adminOnly = [
+      'publish',
+      'tease',
+      'keep',
+      'discard',
+      'ch_closed',
+      'ch_delete',
+      'ch_keep',
+    ].includes(action);
     if (adminOnly && !this.questions.isAdmin(ctx)) {
       await ctx.answerCbQuery();
       return;
@@ -478,6 +526,22 @@ export class JobsService {
       return;
     }
 
+    if (action === 'ch_closed') {
+      await this.markChannelPostClosed(ctx, jobId, true);
+      return;
+    }
+
+    if (action === 'ch_delete') {
+      await this.deleteChannelJobPost(ctx, jobId, true);
+      return;
+    }
+
+    if (action === 'ch_keep') {
+      await ctx.answerCbQuery('Kept as is.');
+      await ctx.editMessageReplyMarkup(undefined).catch(() => undefined);
+      return;
+    }
+
     if (action === 'close') {
       const job = await this.database.job.findUnique({ where: { id: jobId } });
       if (!job || !this.canManageJob(ctx, job)) {
@@ -486,6 +550,162 @@ export class JobsService {
       }
       await ctx.answerCbQuery('Closed.');
       await this.handleCloseJobCommand(ctx, String(jobId));
+    }
+  }
+
+  private async markChannelPostClosed(
+    ctx: Context,
+    jobId: number,
+    fromCallback: boolean,
+  ) {
+    if (this.publishing.has(jobId)) {
+      if (fromCallback) await ctx.answerCbQuery('Already updating...');
+      return;
+    }
+    this.publishing.add(jobId);
+    try {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job) {
+        if (fromCallback) await ctx.answerCbQuery(`I found no job #${jobId}.`);
+        else await ctx.reply(`I found no job #${jobId}.`);
+        return;
+      }
+      if (!job.channelMessageId) {
+        if (job.status !== 'closed') {
+          await this.database.job.update({
+            where: { id: job.id },
+            data: { status: 'closed' },
+          });
+        }
+        const msg = `No channel post found for Job #${job.id} (already deleted or bot-only).`;
+        if (fromCallback) await ctx.answerCbQuery(msg);
+        else await ctx.reply(msg);
+        return;
+      }
+      try {
+        await this.bot.telegram.editMessageText(
+          this.channelId,
+          job.channelMessageId,
+          undefined,
+          formatChannelJobClosed(job, ctx.botInfo?.username),
+          { ...HTML, reply_markup: undefined },
+        );
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) {
+          this.logger.warn(
+            `Could not edit channel post for job #${job.id}: ${errorMessage(error)}`,
+          );
+          if (job.status !== 'closed') {
+            await this.database.job.update({
+              where: { id: job.id },
+              data: { status: 'closed' },
+            });
+          }
+          const msg = `⚠️ Could not edit the channel post for Job #${job.id} (it may have already been deleted). Job is marked closed in the bot.`;
+          if (fromCallback) {
+            await ctx.answerCbQuery('Could not edit channel post.');
+          }
+          await ctx.reply(msg);
+          return;
+        }
+      }
+      if (job.status !== 'closed') {
+        await this.database.job.update({
+          where: { id: job.id },
+          data: { status: 'closed' },
+        });
+      }
+      this.logger.log(
+        `[Audit] action=job.channel_closed target=${job.id} messageId=${job.channelMessageId}`,
+      );
+      const msg = `🔒 Marked channel post for <b>${escapeHtml(job.title)}</b> as <b>CLOSED</b>: ${CHANNEL_URL}/${job.channelMessageId}`;
+      if (fromCallback) {
+        await ctx.answerCbQuery('Channel post marked CLOSED!');
+        await ctx
+          .editMessageText(msg, { ...HTML, reply_markup: undefined })
+          .catch(() => ctx.reply(msg, HTML));
+      } else {
+        await ctx.reply(msg, HTML);
+      }
+    } finally {
+      this.publishing.delete(jobId);
+    }
+  }
+
+  private async deleteChannelJobPost(
+    ctx: Context,
+    jobId: number,
+    fromCallback: boolean,
+  ) {
+    if (this.publishing.has(jobId)) {
+      if (fromCallback) await ctx.answerCbQuery('Already updating...');
+      return;
+    }
+    this.publishing.add(jobId);
+    try {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job) {
+        if (fromCallback) await ctx.answerCbQuery(`I found no job #${jobId}.`);
+        else await ctx.reply(`I found no job #${jobId}.`);
+        return;
+      }
+      if (!job.channelMessageId) {
+        if (job.status !== 'closed') {
+          await this.database.job.update({
+            where: { id: job.id },
+            data: { status: 'closed' },
+          });
+        }
+        const msg = `No channel post to delete for Job #${job.id} (already deleted or bot-only).`;
+        if (fromCallback) await ctx.answerCbQuery(msg);
+        else await ctx.reply(msg);
+        return;
+      }
+      try {
+        await this.bot.telegram.deleteMessage(
+          this.channelId,
+          job.channelMessageId,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Could not delete channel post for job #${job.id}: ${errorMessage(error)}`,
+        );
+        if (job.status !== 'closed') {
+          await this.database.job.update({
+            where: { id: job.id },
+            data: { status: 'closed' },
+          });
+        }
+        const msg = `⚠️ Could not delete the channel post for Job #${job.id}. Job is marked closed in the bot — you can try marking the post CLOSED instead.`;
+        if (fromCallback) {
+          await ctx.answerCbQuery('Could not delete channel post.');
+        }
+        await ctx.reply(
+          msg,
+          Markup.inlineKeyboard([
+            [callback('📝 Edit post & mark CLOSED', `job:ch_closed:${job.id}`)],
+          ]),
+        );
+        return;
+      }
+      await this.database.job.update({
+        where: { id: job.id },
+        data: { status: 'closed', channelMessageId: null },
+      });
+      this.logger.log(
+        `[Audit] action=job.channel_deleted target=${job.id} messageId=${job.channelMessageId}`,
+      );
+      const msg = `🗑️ Deleted the channel post for <b>${escapeHtml(job.title)}</b> and closed Job #${job.id}.`;
+      if (fromCallback) {
+        await ctx.answerCbQuery('Channel post deleted!');
+        await ctx
+          .editMessageText(msg, { ...HTML, reply_markup: undefined })
+          .catch(() => ctx.reply(msg, HTML));
+      } else {
+        await ctx.reply(msg, HTML);
+      }
+    } finally {
+      this.publishing.delete(jobId);
     }
   }
 
@@ -827,6 +1047,12 @@ export class JobsService {
       ...(canManage && job.status === 'open'
         ? [[callback('🔒 Close job', `job:close:${job.id}`)]]
         : []),
+      ...(isAdmin && job.channelMessageId
+        ? [
+            [callback('📝 Edit post & mark CLOSED', `job:ch_closed:${job.id}`)],
+            [callback('🗑️ Delete channel post', `job:ch_delete:${job.id}`)],
+          ]
+        : []),
       [
         callback(
           bookmarkButtonLabel('job', job.title, isSaved),
@@ -1107,9 +1333,18 @@ export class JobsService {
       const actorLabel = isAdmin ? 'Eyob' : 'Job poster';
       const actionLabel = decision === 'comment' ? 'commented on' : decision;
       const syncMsg = `ℹ️ <b>${actorLabel}</b> ${actionLabel} Application #${appId} (<b>${escapeHtml(existing.job.title)}</b>, ${escapeHtml(existing.applicantName)})${comment ? `:\n<i>${escapeHtml(comment)}</i>` : '.'}`;
+      const attachChannelButtons =
+        !isAdmin &&
+        decision === 'approved' &&
+        Boolean(existing.job.channelMessageId);
       for (const otherId of otherReviewers) {
         await this.bot.telegram
-          .sendMessage(otherId, syncMsg, HTML)
+          .sendMessage(otherId, syncMsg, {
+            ...HTML,
+            ...(attachChannelButtons && otherId === this.adminId
+              ? Markup.inlineKeyboard(this.channelCloseButtons(existing.job.id))
+              : {}),
+          })
           .catch((error) => {
             this.logger.warn(
               `Could not sync decision on application #${appId}: ${errorMessage(error)}`,
@@ -1147,12 +1382,52 @@ export class JobsService {
             .editMessageText(caption, { ...HTML, ...markup })
             .catch(() => undefined);
         }
+        if (
+          isAdmin &&
+          decision === 'approved' &&
+          existing.job.channelMessageId
+        ) {
+          await this.bot.telegram
+            .sendMessage(
+              this.adminId,
+              `💼 <b>${escapeHtml(existing.job.title)}</b> (Job #${existing.job.id}) now has an approved applicant.\n\nUpdate or remove the channel post? ${CHANNEL_URL}/${existing.job.channelMessageId}`,
+              {
+                ...HTML,
+                ...Markup.inlineKeyboard(
+                  this.channelCloseButtons(existing.job.id),
+                ),
+              },
+            )
+            .catch((error) => {
+              this.logger.warn(
+                `Could not send channel close prompt for job #${existing.job.id}: ${errorMessage(error)}`,
+              );
+            });
+        }
         return;
       }
 
       await ctx.reply(
         `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}${extraNote}`,
       );
+      if (isAdmin && decision === 'approved' && existing.job.channelMessageId) {
+        await this.bot.telegram
+          .sendMessage(
+            this.adminId,
+            `💼 <b>${escapeHtml(existing.job.title)}</b> (Job #${existing.job.id}) now has an approved applicant.\n\nUpdate or remove the channel post? ${CHANNEL_URL}/${existing.job.channelMessageId}`,
+            {
+              ...HTML,
+              ...Markup.inlineKeyboard(
+                this.channelCloseButtons(existing.job.id),
+              ),
+            },
+          )
+          .catch((error) => {
+            this.logger.warn(
+              `Could not send channel close prompt for job #${existing.job.id}: ${errorMessage(error)}`,
+            );
+          });
+      }
     } finally {
       if (decision !== 'comment') this.deciding.delete(appId);
     }
