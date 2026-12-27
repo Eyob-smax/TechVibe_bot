@@ -87,8 +87,10 @@ export class SubscriptionService {
   private async askToJoin(ctx: Context) {
     const posts = await this.channel.latestPosts();
     const text = (ctx.message as { text?: string } | undefined)?.text;
-    // Someone who came to ask a question gets to ask it after joining.
-    const wantsToAsk = /^\/(?:start ask$|ask\b)/.test(text ?? '');
+    // After joining, people get what they came for.
+    const wanted = /^\/(?:start )?(ask|projects|experience|resume)\b/.exec(
+      text ?? '',
+    )?.[1];
     await ctx.replyWithHTML(
       [
         `🔒 This bot is for subscribers of ${CHANNEL_MENTION}. Joining is free.`,
@@ -110,7 +112,7 @@ export class SubscriptionService {
           [
             Markup.button.callback(
               '✅ I joined',
-              wantsToAsk ? `${JOINED}:ask` : JOINED,
+              wanted ? `${JOINED}:${wanted}` : JOINED,
             ),
           ],
         ]),
@@ -131,6 +133,6 @@ export class SubscriptionService {
     // The invitation is done. An old message can no longer be deleted.
     await ctx.deleteMessage().catch(() => undefined);
     await this.menu.welcome(ctx);
-    if (data === `${JOINED}:ask`) await this.questions.prompt(ctx);
+    await this.menu.openLink(ctx, data.slice(JOINED.length + 1));
   }
 }

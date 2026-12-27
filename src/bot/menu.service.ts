@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Context, Markup } from 'telegraf';
 import { ChannelInfoService } from './channel-info.service.js';
 import { ExpectationsService } from './expectations.service.js';
+import { PortfolioService } from './portfolio/portfolio.service.js';
 import { QuestionsService } from './questions.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
@@ -30,16 +31,27 @@ export class MenuService {
     private readonly channel: ChannelInfoService,
     private readonly questions: QuestionsService,
     private readonly expectations: ExpectationsService,
+    private readonly portfolio: PortfolioService,
   ) {}
 
   async welcome(ctx: Context) {
     // Telegram sends a name as typed, and this message is plain text.
     const name = ctx.from?.first_name;
     await ctx.reply(
-      `👋 Welcome${name ? `, ${name}` : ''}!\n\nI am the bot of ${CHANNEL_MENTION}. Use the buttons below to meet Eyob, read the last posts, find an article, or ask a question without your name.\n\nYou can also just type a topic, like Redis.`,
+      `👋 Welcome${name ? `, ${name}` : ''}!\n\nI am the bot of ${CHANNEL_MENTION}. Use the buttons below to see Eyob's projects and experience, read the last posts, find an article, or ask a question without your name.\n\nYou can also just type a topic, like Redis.`,
       mainKeyboard(),
     );
     await this.sendFact(ctx, 'channel', 0);
+  }
+
+  /** What a link like t.me/<bot>?start=projects opens. */
+  async openLink(ctx: Context, payload: string | undefined): Promise<boolean> {
+    if (payload === 'ask') await this.questions.prompt(ctx);
+    else if (payload === 'projects') await this.portfolio.sendProjects(ctx);
+    else if (payload === 'experience') await this.portfolio.sendExperience(ctx);
+    else if (payload === 'resume') await this.portfolio.sendResume(ctx);
+    else return false;
+    return true;
   }
 
   /** Opens the screen of a button under the text field. */
@@ -47,6 +59,10 @@ export class MenuService {
     // Pressing a button means the last thing asked for is no longer coming.
     this.expectations.clear(ctx);
     switch (label) {
+      case MENU.projects:
+        return this.portfolio.sendProjects(ctx);
+      case MENU.experience:
+        return this.portfolio.sendExperience(ctx);
       case MENU.posts:
         return this.sendPosts(ctx);
       case MENU.articles:

@@ -7,6 +7,7 @@ import { ExpectationsService } from './expectations.service.js';
 import { VoiceService } from './voice.service.js';
 import { VoicePostsService } from './voice-posts.service.js';
 import { ChannelInfoService } from './channel-info.service.js';
+import { PortfolioService } from './portfolio/portfolio.service.js';
 import { MenuService } from './menu.service.js';
 import { SubscriptionService } from './subscription.service.js';
 import { QuestionsService } from './questions.service.js';
@@ -27,6 +28,7 @@ import { AiModule } from '../ai/ai.module.js';
     QuestionsService,
     JoinLinksService,
     ChannelInfoService,
+    PortfolioService,
     MenuService,
     SubscriptionService,
     BotUpdate,

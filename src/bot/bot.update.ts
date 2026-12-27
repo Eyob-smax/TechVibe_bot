@@ -21,6 +21,7 @@ import { Article, articleTitle } from '../posts/article-search.js';
 import { DraftsService } from './drafts.service.js';
 import { VoicePostsService } from './voice-posts.service.js';
 import { QuestionsService } from './questions.service.js';
+import { PortfolioService } from './portfolio/portfolio.service.js';
 import { MenuService } from './menu.service.js';
 import { SubscriptionService } from './subscription.service.js';
 import { MENU, MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
@@ -29,6 +30,9 @@ import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
   { command: 'start', description: 'Show the buttons' },
+  { command: 'projects', description: 'Projects, with pictures' },
+  { command: 'experience', description: 'Jobs, skills and education' },
+  { command: 'resume', description: 'The resume as a PDF' },
   { command: 'posts', description: 'The last 5 posts' },
   { command: 'eyob', description: 'Facts about Eyob' },
   { command: 'channel', description: 'About the channel' },
@@ -71,6 +75,7 @@ export class BotUpdate {
     private readonly posts: PostsService,
     private readonly joinLinks: JoinLinksService,
     private readonly menu: MenuService,
+    private readonly portfolio: PortfolioService,
     private readonly subscription: SubscriptionService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
@@ -112,6 +117,7 @@ export class BotUpdate {
     if (await this.drafts.handleButton(ctx)) return;
     if (await this.questions.handleButton(ctx)) return;
     if (await this.voicePosts.handleButton(ctx)) return;
+    if (await this.portfolio.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
@@ -126,15 +132,28 @@ export class BotUpdate {
   @Start()
   async onStart(@Ctx() ctx: Context & { startPayload?: string }) {
     // From a link in the channel: t.me/<bot>?start=ask
-    if (ctx.startPayload === 'ask' && isPrivate(ctx)) {
-      await this.questions.prompt(ctx);
-      return;
-    }
-    if (isPrivate(ctx)) await this.menu.welcome(ctx);
-    else
+    if (isPrivate(ctx)) {
+      if (await this.menu.openLink(ctx, ctx.startPayload)) return;
+      await this.menu.welcome(ctx);
+    } else
       await ctx.reply(
         `Open me in private: https://t.me/${ctx.botInfo.username}`,
       );
+  }
+
+  @Command('projects')
+  async onProjects(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.projects);
+  }
+
+  @Command('experience')
+  async onExperience(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.experience);
+  }
+
+  @Command('resume')
+  async onResume(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.portfolio.sendResume(ctx);
   }
 
   @Command('posts')
