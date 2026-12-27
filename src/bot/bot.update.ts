@@ -16,6 +16,7 @@ import { RULES } from './utils/post-rules.js';
 import { NewsService } from '../news/news.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { Article, articleTitle } from '../posts/article-search.js';
+import { DraftsService } from './drafts.service.js';
 import { QuestionsService } from './questions.service.js';
 import { JoinLinksService } from './join-links.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -52,6 +53,7 @@ export class BotUpdate {
     config: ConfigService,
     private readonly botService: BotService,
     private readonly newsService: NewsService,
+    private readonly drafts: DraftsService,
     private readonly questions: QuestionsService,
     private readonly posts: PostsService,
     private readonly joinLinks: JoinLinksService,
@@ -86,6 +88,7 @@ export class BotUpdate {
 
   @On('callback_query')
   async onCallbackQuery(@Ctx() ctx: Context) {
+    if (await this.drafts.handleButton(ctx)) return;
     if (await this.questions.handleButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
   }

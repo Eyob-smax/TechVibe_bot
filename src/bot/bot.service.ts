@@ -131,6 +131,13 @@ export class BotService implements OnModuleInit {
     });
   }
 
+  /** Saves a post the bot published itself, if it is one for the journal. */
+  async saveOwnPost(post: ChannelPost) {
+    await this.attempt('saving the post', () =>
+      this.savePost(post, this.read(post).parsed),
+    );
+  }
+
   private read(post: ChannelPost) {
     const original = post.text ?? post.caption ?? '';
     const entities = post.entities ?? post.caption_entities ?? [];
@@ -340,7 +347,7 @@ export class BotService implements OnModuleInit {
     );
   }
 
-  private linkTo(post: ChannelPost): string {
+  linkTo(post: ChannelPost): string {
     // Lower case, like every link already stored: they are compared as text.
     const channel = (
       post.chat.username ?? CHANNEL_MENTION.slice(1)

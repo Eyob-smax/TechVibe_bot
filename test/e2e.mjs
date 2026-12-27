@@ -66,7 +66,11 @@ const server = createServer(async (req, res) => {
     if (!data.name) return fail(400, 'Bad Request: no name');
     return ok({ invite_link: `https://t.me/+${data.name}`, name: data.name });
   }
-  return ok(method.startsWith('answer') ? true : { message_id: 999 });
+  return ok(
+    method.startsWith('answer')
+      ? true
+      : { message_id: 999, date: 1782000000, chat: CHANNEL, text: data.text },
+  );
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const fake = `http://127.0.0.1:${server.address().port}`;
