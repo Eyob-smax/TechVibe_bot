@@ -32,6 +32,7 @@ import { InterviewQuestionsService } from './interview-questions.service.js';
 import { ReferralsService } from './referrals.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
+import { JobsService } from './jobs.service.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
@@ -50,9 +51,12 @@ const ADMIN_COMMANDS = [
   { command: 'delquestion', description: 'Delete an interview question by id' },
   { command: 'pending', description: 'Review pending user submissions' },
   { command: 'stats', description: 'Bot usage, contributors, and health' },
+  { command: 'postjob', description: 'Post a job opening with Apply button' },
+  { command: 'applicants', description: 'View applicants for a job' },
+  { command: 'closejob', description: 'Close a job opening' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -89,6 +93,7 @@ export class BotUpdate {
     private readonly referrals: ReferralsService,
     private readonly submissions: SubmissionsService,
     private readonly stats: StatsService,
+    private readonly jobs: JobsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -143,6 +148,7 @@ export class BotUpdate {
     if (await this.resources.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.submissions.handleButton(ctx)) return;
+    if (await this.jobs.handleButton(ctx)) return;
     if (await this.stats.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
@@ -196,6 +202,53 @@ export class BotUpdate {
   @Command('questions')
   async onQuestions(@Ctx() ctx: Context) {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.questions);
+  }
+
+  @Command('jobs')
+  async onJobs(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.jobs);
+  }
+
+  @Command('postjob')
+  async onPostJob(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handlePostJobCommand(
+      ctx,
+      text.replace(/^\/postjob(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('closejob')
+  async onCloseJob(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handleCloseJobCommand(
+      ctx,
+      text.replace(/^\/closejob(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('applicants')
+  async onApplicants(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.jobs.handleApplicantsCommand(
+      ctx,
+      text.replace(/^\/applicants(?:@\w+)?/i, '').trim(),
+    );
   }
 
   @Command('addresource')
@@ -340,6 +393,7 @@ export class BotUpdate {
     if (await this.voicePosts.handleExpected(ctx)) return;
     if (await this.resources.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handleExpected(ctx)) return;
+    if (await this.jobs.handleExpected(ctx)) return;
 
     const found = await this.sendArticles(ctx, topic);
     if (found) {
@@ -384,6 +438,8 @@ export class BotUpdate {
     if (await this.questions.handleReply(ctx)) return;
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
+    if (await this.jobs.handleDocument(ctx)) return;
+    if (await this.jobs.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handlePoll(ctx)) return;
     await this.voicePosts.handleVoice(ctx);
   }

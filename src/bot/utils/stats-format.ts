@@ -24,6 +24,9 @@ export interface StatsReport {
   articles: number;
   resourcesByCat: Record<string, number>;
   questions: number;
+  openJobs: number;
+  jobApplications: number;
+  jobApproved: number;
   submissionsPending: number;
   submissionsApproved: number;
   submissionsRejected: number;
@@ -48,6 +51,7 @@ const FEATURE_LABELS: Record<string, string> = {
   projects: 'Projects',
   experience: 'Experience & Resume',
   resume: 'Resume PDF',
+  jobs: 'Jobs',
   resources: 'Resources',
   questions: 'Interview Questions',
   posts: 'Last 5 Posts',
@@ -205,6 +209,7 @@ export function formatStatsReport(report: StatsReport): string {
     `• Journal articles: <b>${report.articles}</b>`,
     `• Resources: <b>${totalResources}</b> (${resBreakdown})`,
     `• Interview questions: <b>${report.questions}</b>`,
+    `• Jobs: <b>${report.openJobs}</b> open · <b>${report.jobApplications}</b> applications (<b>${report.jobApproved}</b> approved)`,
     `• Submissions: <b>${report.submissionsPending}</b> pending · <b>${report.submissionsApproved}</b> approved · <b>${report.submissionsRejected}</b> rejected`,
     '',
     '<b>🔥 Feature Usage</b>',

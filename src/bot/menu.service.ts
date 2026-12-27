@@ -7,6 +7,7 @@ import { QuestionsService } from './questions.service.js';
 import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import { StatsService } from './stats.service.js';
+import { JobsService } from './jobs.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -38,6 +39,7 @@ export class MenuService {
     private readonly resources: ResourcesService,
     private readonly interviewQuestions: InterviewQuestionsService,
     private readonly stats: StatsService,
+    private readonly jobs: JobsService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -59,7 +61,10 @@ export class MenuService {
     else if (payload === 'resources') await this.resources.sendHome(ctx);
     else if (payload === 'questions')
       await this.interviewQuestions.sendHome(ctx);
-    else return false;
+    else if (payload === 'jobs') await this.jobs.sendHome(ctx);
+    else if (payload && /^apply-\d+$/.test(payload)) {
+      await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
+    } else return false;
     return true;
   }
 
@@ -74,6 +79,9 @@ export class MenuService {
       case MENU.experience:
         this.stats.trackFrom(ctx, 'feature', 'experience');
         return this.portfolio.sendExperience(ctx);
+      case MENU.jobs:
+        this.stats.trackFrom(ctx, 'feature', 'jobs');
+        return this.jobs.sendHome(ctx);
       case MENU.resources:
         this.stats.trackFrom(ctx, 'feature', 'resources');
         return this.resources.sendHome(ctx);

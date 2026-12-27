@@ -7,6 +7,7 @@ export const CHANNEL_URL = `https://t.me/${CHANNEL_MENTION.slice(1)}`;
 export const MENU = {
   projects: 'Projects',
   experience: 'Experience & Resume',
+  jobs: 'Jobs',
   resources: 'Resources',
   questions: 'Interview Questions',
   posts: 'Last 5 Posts',
@@ -31,9 +32,9 @@ export const TOPICS = [
 export const mainKeyboard = () =>
   Markup.keyboard([
     [MENU.projects, MENU.experience],
-    [MENU.resources, MENU.questions],
-    [MENU.posts, MENU.articles],
-    [MENU.ask],
+    [MENU.jobs, MENU.resources],
+    [MENU.questions, MENU.posts],
+    [MENU.articles, MENU.ask],
   ])
     .resize()
     .persistent();
