@@ -4,6 +4,8 @@ import { ChannelInfoService } from './channel-info.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { PortfolioService } from './portfolio/portfolio.service.js';
 import { QuestionsService } from './questions.service.js';
+import { ResourcesService } from './resources.service.js';
+import { InterviewQuestionsService } from './interview-questions.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -32,6 +34,8 @@ export class MenuService {
     private readonly questions: QuestionsService,
     private readonly expectations: ExpectationsService,
     private readonly portfolio: PortfolioService,
+    private readonly resources: ResourcesService,
+    private readonly interviewQuestions: InterviewQuestionsService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -50,6 +54,9 @@ export class MenuService {
     else if (payload === 'projects') await this.portfolio.sendProjects(ctx);
     else if (payload === 'experience') await this.portfolio.sendExperience(ctx);
     else if (payload === 'resume') await this.portfolio.sendResume(ctx);
+    else if (payload === 'resources') await this.resources.sendHome(ctx);
+    else if (payload === 'questions')
+      await this.interviewQuestions.sendHome(ctx);
     else return false;
     return true;
   }
@@ -63,6 +70,10 @@ export class MenuService {
         return this.portfolio.sendProjects(ctx);
       case MENU.experience:
         return this.portfolio.sendExperience(ctx);
+      case MENU.resources:
+        return this.resources.sendHome(ctx);
+      case MENU.questions:
+        return this.interviewQuestions.sendHome(ctx);
       case MENU.posts:
         return this.sendPosts(ctx);
       case MENU.articles:

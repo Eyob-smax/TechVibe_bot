@@ -88,9 +88,10 @@ export class SubscriptionService {
     const posts = await this.channel.latestPosts();
     const text = (ctx.message as { text?: string } | undefined)?.text;
     // After joining, people get what they came for.
-    const wanted = /^\/(?:start )?(ask|projects|experience|resume)\b/.exec(
-      text ?? '',
-    )?.[1];
+    const wanted =
+      /^\/(?:start )?(ask|projects|experience|resume|resources|questions)\b/.exec(
+        text ?? '',
+      )?.[1];
     await ctx.replyWithHTML(
       [
         `🔒 This bot is for subscribers of ${CHANNEL_MENTION}. Joining is free.`,

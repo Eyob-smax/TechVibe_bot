@@ -11,6 +11,9 @@ import { PortfolioService } from './portfolio/portfolio.service.js';
 import { MenuService } from './menu.service.js';
 import { SubscriptionService } from './subscription.service.js';
 import { QuestionsService } from './questions.service.js';
+import { ResourcesService } from './resources.service.js';
+import { ReferralsService } from './referrals.service.js';
+import { InterviewQuestionsService } from './interview-questions.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
 import { PostsModule } from '../posts/posts.module.js';
@@ -31,6 +34,9 @@ import { AiModule } from '../ai/ai.module.js';
     PortfolioService,
     MenuService,
     SubscriptionService,
+    ResourcesService,
+    ReferralsService,
+    InterviewQuestionsService,
     BotUpdate,
   ],
 })

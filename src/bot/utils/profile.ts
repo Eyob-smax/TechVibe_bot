@@ -11,6 +11,7 @@ Here you can:
 💼 See the experience and get the resume
 📰 Read the last 5 posts
 📚 Find an article, like Docker or Redis
+🎯 Practice interview questions & resources
 💬 Ask Eyob anything, without your name
 
 Join ${CHANNEL_MENTION} first, then press Start 👇`;

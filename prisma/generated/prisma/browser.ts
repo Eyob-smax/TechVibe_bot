@@ -47,3 +47,23 @@ export type JoinLink = Prisma.JoinLinkModel
  * Someone joined the channel. Never says who; no link means they came another way.
  */
 export type ChannelJoin = Prisma.ChannelJoinModel
+/**
+ * Model Resource
+ * A curated learning resource (book, video, link, or interview prep item).
+ */
+export type Resource = Prisma.ResourceModel
+/**
+ * Model InterviewQuestion
+ * An interview quiz question shown as a Telegram poll.
+ */
+export type InterviewQuestion = Prisma.InterviewQuestionModel
+/**
+ * Model Referral
+ * A subscriber's personal invite link used to unlock gated features.
+ */
+export type Referral = Prisma.ReferralModel
+/**
+ * Model ReferralJoin
+ * One distinct friend who joined via a referral link (stored as a SHA-256 hash).
+ */
+export type ReferralJoin = Prisma.ReferralJoinModel

@@ -56,7 +56,11 @@ export const ModelName = {
   Tag: 'Tag',
   Message: 'Message',
   JoinLink: 'JoinLink',
-  ChannelJoin: 'ChannelJoin'
+  ChannelJoin: 'ChannelJoin',
+  Resource: 'Resource',
+  InterviewQuestion: 'InterviewQuestion',
+  Referral: 'Referral',
+  ReferralJoin: 'ReferralJoin'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -133,6 +137,50 @@ export const ChannelJoinScalarFieldEnum = {
 } as const
 
 export type ChannelJoinScalarFieldEnum = (typeof ChannelJoinScalarFieldEnum)[keyof typeof ChannelJoinScalarFieldEnum]
+
+
+export const ResourceScalarFieldEnum = {
+  id: 'id',
+  category: 'category',
+  title: 'title',
+  url: 'url',
+  note: 'note',
+  createdAt: 'createdAt'
+} as const
+
+export type ResourceScalarFieldEnum = (typeof ResourceScalarFieldEnum)[keyof typeof ResourceScalarFieldEnum]
+
+
+export const InterviewQuestionScalarFieldEnum = {
+  id: 'id',
+  question: 'question',
+  options: 'options',
+  correctOptionId: 'correctOptionId',
+  explanation: 'explanation',
+  createdAt: 'createdAt'
+} as const
+
+export type InterviewQuestionScalarFieldEnum = (typeof InterviewQuestionScalarFieldEnum)[keyof typeof InterviewQuestionScalarFieldEnum]
+
+
+export const ReferralScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  inviteUrl: 'inviteUrl',
+  createdAt: 'createdAt'
+} as const
+
+export type ReferralScalarFieldEnum = (typeof ReferralScalarFieldEnum)[keyof typeof ReferralScalarFieldEnum]
+
+
+export const ReferralJoinScalarFieldEnum = {
+  id: 'id',
+  referralId: 'referralId',
+  invitedHash: 'invitedHash',
+  createdAt: 'createdAt'
+} as const
+
+export type ReferralJoinScalarFieldEnum = (typeof ReferralJoinScalarFieldEnum)[keyof typeof ReferralJoinScalarFieldEnum]
 
 
 export const SortOrder = {

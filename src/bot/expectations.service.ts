@@ -7,13 +7,17 @@ const MINUTE = 60 * 1000;
 export type Expected =
   | { kind: 'question' }
   | { kind: 'answer'; question: string }
-  | { kind: 'change'; draft: string };
+  | { kind: 'change'; draft: string }
+  | { kind: 'resource' }
+  | { kind: 'interview_question' };
 
 /** A change left waiting must not swallow a voice note meant as a new post. */
 const LASTS: Record<Expected['kind'], number> = {
   question: 60 * MINUTE,
   answer: 60 * MINUTE,
   change: 10 * MINUTE,
+  resource: 15 * MINUTE,
+  interview_question: 15 * MINUTE,
 };
 
 /**
