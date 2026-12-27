@@ -103,7 +103,7 @@ export class SubmissionsService {
       'job',
       data,
       (id, contributor) => formatJobReview(id, data, contributor),
-      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs and on the channel!',
+      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs and on the channel, and applications will be sent to both you and Eyob!',
     );
   }
 
@@ -181,6 +181,8 @@ export class SubmissionsService {
     }
 
     const contributor = contributorFrom(ctx.from) ?? null;
+    const submitterId =
+      kind === 'job' && ctx.from?.id ? BigInt(ctx.from.id) : null;
     let createdId: number;
     try {
       const created = await this.database.pendingSubmission.create({
@@ -188,6 +190,7 @@ export class SubmissionsService {
           kind,
           payload: payload as object,
           contributor,
+          submitterId,
           status: 'pending',
         },
       });
@@ -293,6 +296,7 @@ export class SubmissionsService {
               compensation: job.compensation ?? null,
               deadline: job.deadline ?? null,
               status: 'open',
+              postedById: pending.submitterId ?? null,
             },
           });
           return {
@@ -354,6 +358,22 @@ export class SubmissionsService {
       if (result.createdResource) {
         await this.alerts.notifyNewResource(result.createdResource);
       } else if (result.createdJob) {
+        const posterId = result.createdJob.postedById
+          ? Number(result.createdJob.postedById)
+          : null;
+        if (posterId && posterId !== this.adminId) {
+          await this.bot.telegram
+            .sendMessage(
+              posterId,
+              `✅ Your job post <b>${escapeHtml(result.createdJob.title)}</b> (Job #${result.createdJob.id}) has been approved and is now live!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${result.createdJob.id} or /closejob ${result.createdJob.id} anytime.`,
+              HTML,
+            )
+            .catch((error) => {
+              this.logger.warn(
+                `Could not notify job poster for job #${result.createdJob.id}: ${errorMessage(error)}`,
+              );
+            });
+        }
         await this.alerts.notifyNewJob({
           ...result.createdJob,
           channelMessageId,

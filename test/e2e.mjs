@@ -124,7 +124,10 @@ const server = createServer(async (req, res) => {
   if (editsFail && method.startsWith('editMessage')) {
     return fail(400, "Bad Request: <b> can't be edited & so on");
   }
-  if (method === 'sendMessage' && data.chat_id === unreachable) {
+  if (
+    (method === 'sendMessage' || method === 'sendDocument') &&
+    data.chat_id === unreachable
+  ) {
     return fail(403, 'Forbidden: bot was blocked by the user');
   }
   if (method === 'sendDocument' && documentFails) {
@@ -1378,6 +1381,10 @@ try {
         assert.match((await settle())[0].text, /CV received/);
         message('My GitHub: https://github.com/abebe', { from: 30 });
         const appCalls = await settle();
+        assert.equal(
+          appCalls.filter((c) => c.method === 'sendDocument').length,
+          1,
+        );
         const adminDoc = appCalls.find(
           (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
         );
@@ -1513,6 +1520,143 @@ try {
           sql('SELECT status FROM "Job" WHERE title = \'Frontend Dev\''),
           'open',
         );
+        assert.equal(
+          sql('SELECT "postedById" FROM "Job" WHERE title = \'Frontend Dev\''),
+          '5',
+        );
+        const posterLiveDm = approveJobCalls.find(
+          (c) =>
+            c.method === 'sendMessage' &&
+            c.chat_id === 5 &&
+            /approved and is now live/.test(c.text),
+        );
+        assert.ok(posterLiveDm, 'job poster should be notified when live');
+        const frontendJobId = Number(
+          sql('SELECT id FROM "Job" WHERE title = \'Frontend Dev\''),
+        );
+
+        // 12. Applicant 30 applies to community job #2 -> BOTH poster (5) and admin (42) receive the CV.
+        message(`/start apply-${frontendJobId}`, { from: 30 });
+        const [feCard] = await settle();
+        callback(30, `job:apply:${frontendJobId}`, sent(feCard));
+        await settle();
+        message(undefined, {
+          from: 30,
+          document: {
+            file_id: 'cv30_job2',
+            file_name: 'frontend_cv.pdf',
+            mime_type: 'application/pdf',
+            file_size: 42000,
+          },
+        });
+        assert.match((await settle())[0].text, /CV received/);
+        message('React portfolio ready', { from: 30 });
+        const feAppCalls = await settle();
+        const feDocs = feAppCalls.filter((c) => c.method === 'sendDocument');
+        assert.equal(feDocs.length, 2);
+        const adminFeDoc = feDocs.find((c) => c.chat_id === ADMIN);
+        const posterFeDoc = feDocs.find((c) => c.chat_id === 5);
+        assert.ok(adminFeDoc && adminFeDoc.document === 'cv30_job2');
+        assert.ok(posterFeDoc && posterFeDoc.document === 'cv30_job2');
+        assert.match(adminFeDoc.caption, /Application #4/);
+        assert.match(posterFeDoc.caption, /Application #4/);
+        assert.ok(
+          feAppCalls.some(
+            (c) =>
+              c.chat_id === 30 &&
+              /Both the job poster and Eyob have received your CV/.test(c.text),
+          ),
+        );
+
+        // 13. Unrelated user 31 cannot manage Job #2 or approve Application #4.
+        message(`/applicants ${frontendJobId}`, { from: 31 });
+        message(`/closejob ${frontendJobId}`, { from: 31 });
+        assert.ok(
+          (await settle()).every((c) =>
+            /do not know that command/.test(c.text),
+          ),
+        );
+        callback(31, 'app:approve:4', sent(posterFeDoc));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+
+        // 14. Job poster (5) CAN view /applicants for their job and approve with note; admin gets sync DM.
+        message(`/applicants ${frontendJobId}`, { from: 5 });
+        const [posterList] = await settle();
+        assert.match(posterList.text, /Applicants for Job #2/);
+        assert.match(posterList.text, /#4/);
+        callback(5, 'app:approve_msg:4', sent(posterFeDoc));
+        assert.match((await settle()).at(-1).text, /approval message/);
+        message('Great React projects!', { from: 5 });
+        const posterApprCalls = await settle();
+        const feApprDm = posterApprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        assert.match(feApprDm.text, /Note from the job poster:/);
+        assert.match(feApprDm.text, /Great React projects!/);
+        const adminSyncDm = posterApprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.ok(adminSyncDm);
+        assert.match(adminSyncDm.text, /Job poster.*approved Application #4/);
+
+        // 15. Admin tapping Reject on stale card sees Already approved and does NOT overwrite or DM user 30.
+        callback(ADMIN, 'app:reject:4', sent(adminFeDoc));
+        const staleCalls = await settle();
+        assert.ok(
+          staleCalls.some(
+            (c) =>
+              c.method === 'answerCallbackQuery' &&
+              /Already approved/.test(c.text),
+          ),
+        );
+        assert.equal(
+          staleCalls.some((c) => c.chat_id === 30),
+          false,
+        );
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 4'),
+          'approved',
+        );
+
+        // 16. Delivery resilience: if job poster (5) blocks the bot, admin STILL gets the CV.
+        unreachable = 5;
+        message(`/start apply-${frontendJobId}`, { from: 31 });
+        const [feCard31] = await settle();
+        callback(31, `job:apply:${frontendJobId}`, sent(feCard31));
+        await settle();
+        message(undefined, {
+          from: 31,
+          document: {
+            file_id: 'cv31_job2',
+            file_name: 'cv31_fe.pdf',
+            mime_type: 'application/pdf',
+            file_size: 25000,
+          },
+        });
+        const [cvAck31Fe] = await settle();
+        callback(31, 'job:skipnote:2', sent(cvAck31Fe));
+        const resilientCalls = await settle();
+        unreachable = null;
+        assert.ok(
+          resilientCalls.some(
+            (c) =>
+              c.method === 'sendDocument' &&
+              c.chat_id === ADMIN &&
+              c.document === 'cv31_job2',
+          ),
+        );
+        assert.ok(
+          resilientCalls.some(
+            (c) =>
+              c.method === 'sendMessage' &&
+              c.chat_id === 31 &&
+              /Application submitted/.test(c.text),
+          ),
+        );
+
         assert.equal(sql('SELECT status FROM "Job" WHERE id = 1'), 'closed');
         callback(30, 'job:apply:1', sent(jobCard));
         assert.match((await settle())[0].text, /no longer accepting/);

@@ -12,6 +12,7 @@ import { AlertsService } from './alerts.service.js';
 import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
 import {
   ApplicationRecord,
+  applicationRecipientIds,
   formatApplicantDecision,
   formatApplicationCaption,
   formatChannelJobPost,
@@ -37,6 +38,8 @@ const HTML = {
   parse_mode: 'HTML' as const,
   link_preview_options: { is_disabled: true },
 };
+
+const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const POST_JOB_PROMPT =
   'Send the job details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30';
@@ -117,15 +120,34 @@ export class JobsService {
     }
   }
 
+  private canManageJob(
+    ctx: Context,
+    job: { postedById?: bigint | null },
+  ): boolean {
+    if (this.questions.isAdmin(ctx)) return true;
+    const userId = ctx.from?.id;
+    return (
+      userId !== undefined &&
+      job.postedById !== null &&
+      job.postedById !== undefined &&
+      BigInt(userId) === job.postedById
+    );
+  }
+
   async handleCloseJobCommand(ctx: Context, args: string) {
+    const isAdmin = this.questions.isAdmin(ctx);
     const id = Number(args.trim());
     if (!Number.isInteger(id) || id <= 0) {
-      await ctx.reply('Use: /closejob <id>');
+      await ctx.reply(isAdmin ? 'Use: /closejob <id>' : UNKNOWN_COMMAND);
       return;
     }
     const job = await this.database.job.findUnique({ where: { id } });
     if (!job) {
-      await ctx.reply(`I found no job #${id}.`);
+      await ctx.reply(isAdmin ? `I found no job #${id}.` : UNKNOWN_COMMAND);
+      return;
+    }
+    if (!this.canManageJob(ctx, job)) {
+      await ctx.reply(UNKNOWN_COMMAND);
       return;
     }
     if (job.status === 'closed') {
@@ -136,7 +158,9 @@ export class JobsService {
       where: { id },
       data: { status: 'closed' },
     });
-    this.logger.log(`[Audit] action=job.close target=${id}`);
+    this.logger.log(
+      `[Audit] action=job.close target=${id} by=${isAdmin ? 'admin' : 'poster'}`,
+    );
     if (job.channelMessageId) {
       await this.bot.telegram
         .editMessageReplyMarkup(
@@ -147,13 +171,28 @@ export class JobsService {
         )
         .catch(() => undefined);
     }
+    if (!isAdmin) {
+      await this.bot.telegram
+        .sendMessage(
+          this.adminId,
+          `🔒 Job poster closed Job #${id} (${escapeHtml(job.title)}).`,
+          HTML,
+        )
+        .catch((error) => {
+          this.logger.warn(
+            `Could not notify admin of job #${id} close: ${errorMessage(error)}`,
+          );
+        });
+    }
     await ctx.reply(
       `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.`,
     );
   }
 
   async handleApplicantsCommand(ctx: Context, args: string) {
+    const isAdmin = this.questions.isAdmin(ctx);
     const trimmed = args.trim();
+    const userId = ctx.from?.id ?? 0;
     const job = trimmed
       ? Number.isInteger(Number(trimmed)) && Number(trimmed) > 0
         ? await this.database.job.findUnique({
@@ -161,11 +200,18 @@ export class JobsService {
           })
         : null
       : await this.database.job.findFirst({
-          where: { status: { in: ['open', 'closed'] } },
+          where: {
+            status: { in: ['open', 'closed'] },
+            ...(!isAdmin ? { postedById: BigInt(userId) } : {}),
+          },
           orderBy: { createdAt: 'desc' },
         });
 
-    if (!job) {
+    if (!job || !this.canManageJob(ctx, job)) {
+      if (!isAdmin) {
+        await ctx.reply(UNKNOWN_COMMAND);
+        return;
+      }
       await ctx.reply(
         trimmed
           ? `I found no job #${trimmed}. Use /applicants <jobId>.`
@@ -299,7 +345,6 @@ export class JobsService {
     }
 
     if (expected.kind === 'review_comment') {
-      if (!this.questions.isAdmin(ctx)) return false;
       const text = (
         (ctx.message as { text?: string } | undefined)?.text ?? ''
       ).trim();
@@ -333,10 +378,6 @@ export class JobsService {
     if (!data.startsWith('job:') && !data.startsWith('app:')) return false;
 
     if (data.startsWith('app:')) {
-      if (!this.questions.isAdmin(ctx)) {
-        await ctx.answerCbQuery();
-        return true;
-      }
       await this.handleAppButton(ctx, data);
       return true;
     }
@@ -377,9 +418,7 @@ export class JobsService {
 
     const action = match[1];
     const jobId = Number(match[2]);
-    const adminOnly = ['publish', 'tease', 'keep', 'discard', 'close'].includes(
-      action,
-    );
+    const adminOnly = ['publish', 'tease', 'keep', 'discard'].includes(action);
     if (adminOnly && !this.questions.isAdmin(ctx)) {
       await ctx.answerCbQuery();
       return;
@@ -440,6 +479,11 @@ export class JobsService {
     }
 
     if (action === 'close') {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job || !this.canManageJob(ctx, job)) {
+        await ctx.answerCbQuery();
+        return;
+      }
       await ctx.answerCbQuery('Closed.');
       await this.handleCloseJobCommand(ctx, String(jobId));
     }
@@ -457,24 +501,62 @@ export class JobsService {
 
     const action = match[1];
     const appId = Number(match[2]);
+    const isAdmin = this.questions.isAdmin(ctx);
+
+    const app = await this.database.jobApplication.findUnique({
+      where: { id: appId },
+      include: { job: true },
+    });
+    if (!app) {
+      if (isAdmin) {
+        if (action === 'show') {
+          await ctx.answerCbQuery();
+          await ctx.reply(`I found no application #${appId}.`);
+        } else {
+          await ctx.answerCbQuery('Application not found.');
+        }
+      } else {
+        await ctx.answerCbQuery();
+      }
+      return;
+    }
+    if (!this.canManageJob(ctx, app.job)) {
+      await ctx.answerCbQuery();
+      return;
+    }
 
     if (action === 'show') {
       await ctx.answerCbQuery();
-      const app = await this.database.jobApplication.findUnique({
-        where: { id: appId },
-        include: { job: true },
-      });
-      if (!app) {
-        await ctx.reply(`I found no application #${appId}.`);
-        return;
-      }
-      await this.sendApplicationReviewCard(app, app.job.title);
+      await this.sendApplicationReviewCard(
+        app,
+        app.job.title,
+        ctx.from?.id ?? this.adminId,
+      );
       return;
     }
 
     if (action === 'approve' || action === 'reject') {
       const decision = action === 'approve' ? 'approved' : 'rejected';
       await this.applyDecision(ctx, appId, decision, undefined, true);
+      return;
+    }
+
+    if (
+      (action === 'approve_msg' || action === 'reject_msg') &&
+      app.status !== 'pending'
+    ) {
+      await ctx.answerCbQuery(`Already ${app.status}.`);
+      const caption = formatApplicationCaption(app, app.job.title);
+      const markup = Markup.inlineKeyboard([
+        [callback('📝 Send Comment', `app:comment:${app.id}`)],
+      ]);
+      try {
+        await ctx.editMessageCaption(caption, { ...HTML, ...markup });
+      } catch {
+        await ctx
+          .editMessageText(caption, { ...HTML, ...markup })
+          .catch(() => undefined);
+      }
       return;
     }
 
@@ -531,6 +613,7 @@ export class JobsService {
         compensation: data.compensation ?? null,
         deadline: data.deadline ?? null,
         status: 'draft',
+        postedById: BigInt(ctx.from?.id ?? this.adminId),
       },
     });
     this.expectations.clear(ctx);
@@ -701,11 +784,17 @@ export class JobsService {
 
     const isAdmin = this.questions.isAdmin(ctx);
     const userId = ctx.from?.id ?? 0;
+    const isPoster =
+      !isAdmin &&
+      job.postedById !== null &&
+      job.postedById !== undefined &&
+      BigInt(userId) === job.postedById;
+    const canManage = isAdmin || isPoster;
     const [applicantCount, userApplication, isSaved] = await Promise.all([
-      isAdmin
+      canManage
         ? this.database.jobApplication.count({ where: { jobId: job.id } })
         : Promise.resolve(0),
-      !isAdmin
+      !canManage
         ? this.database.jobApplication.findUnique({
             where: {
               jobId_applicantId: {
@@ -721,26 +810,22 @@ export class JobsService {
 
     const text = formatJobCard(job, {
       isAdmin,
+      isPoster,
       applicantCount,
       userApplication,
     });
     const buttons = [
-      ...(job.status === 'open' && !userApplication
+      ...(job.status === 'open' && !userApplication && !isPoster
         ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
         : []),
       ...(isAdmin && job.status === 'open' && !job.channelMessageId
         ? [[callback('📣 Post full job to channel', `job:publish:${job.id}`)]]
         : []),
       ...(isAdmin && job.status === 'open'
-        ? [
-            [
-              callback(
-                '📢 Tease on channel (Check bot)',
-                `job:tease:${job.id}`,
-              ),
-            ],
-            [callback('🔒 Close job', `job:close:${job.id}`)],
-          ]
+        ? [[callback('📢 Tease on channel (Check bot)', `job:tease:${job.id}`)]]
+        : []),
+      ...(canManage && job.status === 'open'
+        ? [[callback('🔒 Close job', `job:close:${job.id}`)]]
         : []),
       [
         callback(
@@ -868,16 +953,22 @@ export class JobsService {
     this.expectations.clear(ctx);
     this.stats.trackFrom(ctx, 'job_applied');
 
-    try {
-      await this.sendApplicationReviewCard(created, job.title);
-    } catch (error) {
-      this.logger.error(
-        `Could not forward application #${created.id}: ${errorMessage(error)}`,
-      );
+    const recipients = applicationRecipientIds(this.adminId, job.postedById);
+    for (const chatId of recipients) {
+      const role = chatId === this.adminId ? 'admin' : 'job poster';
+      try {
+        await this.sendApplicationReviewCard(created, job.title, chatId);
+      } catch (error) {
+        this.logger.error(
+          `Could not forward application #${created.id} to ${role}: ${errorMessage(error)}`,
+        );
+      }
     }
 
     await ctx.reply(
-      `✅ Application submitted for "${job.title}"! Eyob will review your CV and send you an update here.`,
+      recipients.length > 1
+        ? `✅ Application submitted for "${job.title}"! Both the job poster and Eyob have received your CV and will send you an update here.`
+        : `✅ Application submitted for "${job.title}"! Eyob will review your CV and send you an update here.`,
       mainKeyboard(this.questions.isAdmin(ctx)),
     );
   }
@@ -906,6 +997,37 @@ export class JobsService {
         else await ctx.reply(`I found no application #${appId}.`);
         return;
       }
+      if (!this.canManageJob(ctx, existing.job)) {
+        if (fromCallback) await ctx.answerCbQuery();
+        return;
+      }
+      if (decision !== 'comment' && existing.status !== 'pending') {
+        if (fromCallback) {
+          await ctx.answerCbQuery(`Already ${existing.status}.`);
+          const caption = formatApplicationCaption(
+            existing,
+            existing.job.title,
+          );
+          const markup = Markup.inlineKeyboard([
+            [callback('📝 Send Comment', `app:comment:${existing.id}`)],
+          ]);
+          try {
+            await ctx.editMessageCaption(caption, { ...HTML, ...markup });
+          } catch {
+            await ctx
+              .editMessageText(caption, { ...HTML, ...markup })
+              .catch(() => undefined);
+          }
+        } else {
+          await ctx.reply(
+            `Application #${appId} is already ${existing.status}.`,
+          );
+        }
+        return;
+      }
+
+      const isAdmin = this.questions.isAdmin(ctx);
+      const reviewerLabel = isAdmin ? 'Eyob' : 'the job poster';
 
       const updated = await this.database.jobApplication.update({
         where: { id: appId },
@@ -917,7 +1039,12 @@ export class JobsService {
         },
       });
 
-      const dm = formatApplicantDecision(existing.job.title, decision, comment);
+      const dm = formatApplicantDecision(
+        existing.job.title,
+        decision,
+        comment,
+        reviewerLabel,
+      );
       let dmDelivered = true;
       try {
         await this.bot.telegram.sendMessage(
@@ -972,8 +1099,26 @@ export class JobsService {
         }
       }
 
+      const actorId = ctx.from?.id;
+      const otherReviewers = applicationRecipientIds(
+        this.adminId,
+        existing.job.postedById,
+      ).filter((id) => id !== actorId);
+      const actorLabel = isAdmin ? 'Eyob' : 'Job poster';
+      const actionLabel = decision === 'comment' ? 'commented on' : decision;
+      const syncMsg = `ℹ️ <b>${actorLabel}</b> ${actionLabel} Application #${appId} (<b>${escapeHtml(existing.job.title)}</b>, ${escapeHtml(existing.applicantName)})${comment ? `:\n<i>${escapeHtml(comment)}</i>` : '.'}`;
+      for (const otherId of otherReviewers) {
+        await this.bot.telegram
+          .sendMessage(otherId, syncMsg, HTML)
+          .catch((error) => {
+            this.logger.warn(
+              `Could not sync decision on application #${appId}: ${errorMessage(error)}`,
+            );
+          });
+      }
+
       this.logger.log(
-        `[Audit] action=app.${decision} target=${appId} job=${existing.jobId} autoRejected=${autoRejected}`,
+        `[Audit] action=app.${decision} target=${appId} job=${existing.jobId} by=${isAdmin ? 'admin' : 'poster'} autoRejected=${autoRejected}`,
       );
 
       const extraNote =
@@ -1016,21 +1161,26 @@ export class JobsService {
   private async sendApplicationReviewCard(
     app: ApplicationRecord & { cvFileId: string },
     jobTitle: string,
+    chatId: number,
   ) {
-    await this.bot.telegram.sendDocument(this.adminId, app.cvFileId, {
+    const buttons =
+      app.status === 'pending'
+        ? [
+            [
+              callback('✅ Approve', `app:approve:${app.id}`),
+              callback('❌ Reject', `app:reject:${app.id}`),
+            ],
+            [
+              callback('💬 Approve + Note', `app:approve_msg:${app.id}`),
+              callback('💬 Reject + Note', `app:reject_msg:${app.id}`),
+            ],
+            [callback('📝 Send Comment', `app:comment:${app.id}`)],
+          ]
+        : [[callback('📝 Send Comment', `app:comment:${app.id}`)]];
+    await this.bot.telegram.sendDocument(chatId, app.cvFileId, {
       caption: formatApplicationCaption(app, jobTitle),
       parse_mode: 'HTML',
-      ...Markup.inlineKeyboard([
-        [
-          callback('✅ Approve', `app:approve:${app.id}`),
-          callback('❌ Reject', `app:reject:${app.id}`),
-        ],
-        [
-          callback('💬 Approve + Note', `app:approve_msg:${app.id}`),
-          callback('💬 Reject + Note', `app:reject_msg:${app.id}`),
-        ],
-        [callback('📝 Send Comment', `app:comment:${app.id}`)],
-      ]),
+      ...Markup.inlineKeyboard(buttons),
     });
   }
 
