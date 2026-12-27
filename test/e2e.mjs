@@ -49,6 +49,13 @@ const server = createServer(async (req, res) => {
       const message = 'API key not valid. Please pass a valid API key.';
       return reply({ error: { code: 400, message, status: 'INVALID' } }, 400);
     }
+    if (geminiReply === 'QUOTA') {
+      const message = 'You exceeded your current quota.';
+      return reply(
+        { error: { code: 429, message, status: 'RESOURCE_EXHAUSTED' } },
+        429,
+      );
+    }
     const { parts } = data.contents[0];
     asked.push({ parts, system: data.systemInstruction.parts[0].text });
     const text = geminiReply ?? parts[0].text.replace('teh', 'the');
@@ -554,6 +561,8 @@ try {
       assert.match(await say(), /a GitHub token/);
       geminiReply = 'BAD_KEY';
       assert.match(await say(), /does not accept the GOOGLE_AI_API_KEY/);
+      geminiReply = 'QUOTA';
+      assert.match(await say(), /Wait a minute and send it again/);
       geminiReply = 'Fine';
       assert.match(
         await say({ voice: { file_id: 'v', file_size: 15 * 1024 * 1024 } }),

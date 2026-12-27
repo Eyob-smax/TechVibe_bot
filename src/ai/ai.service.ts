@@ -481,6 +481,13 @@ export class AiService {
         config: { systemInstruction, temperature },
       })
       .catch((error: Error) => {
+        if (
+          /RESOURCE_EXHAUSTED|exceeded your current quota/i.test(error.message)
+        ) {
+          throw new Error(
+            "Google's limit on AI requests is reached. Wait a minute and send it again. If it still fails, today's free requests are used up.",
+          );
+        }
         if (!/API[_ ]KEY[_ ]INVALID|API key not valid/i.test(error.message)) {
           throw error;
         }
