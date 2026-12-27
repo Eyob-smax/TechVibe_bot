@@ -4,6 +4,7 @@ Looks after the [@devwitheyob](https://t.me/devwitheyob) Telegram channel. For e
 
 - adds the `@devwitheyob #TechVibe` footer, keeping links and formatting in place
 - saves articles to the database behind the portfolio's Dev Journal
+- writes posts from the admin's voice notes
 - suggests a grammar fix, which goes live only when the admin presses **Post it**
 
 It also follows these rules, which `/rules` lists in Telegram:
@@ -20,6 +21,12 @@ In a private chat, anyone can:
 
 - **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
 - **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
+
+### Posting by voice
+
+The admin sends the bot a voice note, and Gemini writes a post from it, in the language that was spoken. The bot shows the finished post, with the footer and topic tags; it goes live only with **Post it**. **Change** takes a typed or spoken instruction, like "make it shorter". Starting with "article of the day" also saves it to the journal. A question can be answered by voice as well.
+
+This needs `GOOGLE_AI_API_KEY`. The recording is sent to Google. How the posts should sound is described in `src/ai/writer-prompts.ts`.
 
 ### Join links
 
