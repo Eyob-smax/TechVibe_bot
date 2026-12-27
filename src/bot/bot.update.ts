@@ -25,6 +25,7 @@ import { PortfolioService } from './portfolio/portfolio.service.js';
 import { MenuService } from './menu.service.js';
 import { SubscriptionService } from './subscription.service.js';
 import { MENU, MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
+import { BIO, DESCRIPTION } from './utils/profile.js';
 import { JoinLinksService } from './join-links.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
@@ -76,15 +77,17 @@ export class BotUpdate {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
   }
 
-  /** Fills the menu button in Telegram. The bot works without it. */
-  async publishCommands() {
+  /** Sets the bio, the opening text and the menu. The bot works without. */
+  async publishProfile() {
     try {
+      await this.bot.telegram.setMyShortDescription(BIO);
+      await this.bot.telegram.setMyDescription(DESCRIPTION);
       await this.bot.telegram.setMyCommands(COMMANDS);
       await this.bot.telegram.setMyCommands(ADMIN_COMMANDS, {
         scope: { type: 'chat', chat_id: this.adminId },
       });
     } catch (error) {
-      this.logger.warn(`Menu not updated: ${(error as Error).message}`);
+      this.logger.warn(`Profile not updated: ${(error as Error).message}`);
     }
   }
 
