@@ -387,7 +387,9 @@ export const ModelName = {
   Post: 'Post',
   PostTag: 'PostTag',
   Tag: 'Tag',
-  Message: 'Message'
+  Message: 'Message',
+  JoinLink: 'JoinLink',
+  ChannelJoin: 'ChannelJoin'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -403,7 +405,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -703,6 +705,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    JoinLink: {
+      payload: Prisma.$JoinLinkPayload<ExtArgs>
+      fields: Prisma.JoinLinkFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.JoinLinkFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.JoinLinkFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        findFirst: {
+          args: Prisma.JoinLinkFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.JoinLinkFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        findMany: {
+          args: Prisma.JoinLinkFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>[]
+        }
+        create: {
+          args: Prisma.JoinLinkCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        createMany: {
+          args: Prisma.JoinLinkCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.JoinLinkCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>[]
+        }
+        delete: {
+          args: Prisma.JoinLinkDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        update: {
+          args: Prisma.JoinLinkUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        deleteMany: {
+          args: Prisma.JoinLinkDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.JoinLinkUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.JoinLinkUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>[]
+        }
+        upsert: {
+          args: Prisma.JoinLinkUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$JoinLinkPayload>
+        }
+        aggregate: {
+          args: Prisma.JoinLinkAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateJoinLink>
+        }
+        groupBy: {
+          args: Prisma.JoinLinkGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.JoinLinkGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.JoinLinkCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.JoinLinkCountAggregateOutputType> | number
+        }
+      }
+    }
+    ChannelJoin: {
+      payload: Prisma.$ChannelJoinPayload<ExtArgs>
+      fields: Prisma.ChannelJoinFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ChannelJoinFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ChannelJoinFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        findFirst: {
+          args: Prisma.ChannelJoinFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ChannelJoinFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        findMany: {
+          args: Prisma.ChannelJoinFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>[]
+        }
+        create: {
+          args: Prisma.ChannelJoinCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        createMany: {
+          args: Prisma.ChannelJoinCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ChannelJoinCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>[]
+        }
+        delete: {
+          args: Prisma.ChannelJoinDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        update: {
+          args: Prisma.ChannelJoinUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        deleteMany: {
+          args: Prisma.ChannelJoinDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ChannelJoinUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ChannelJoinUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>[]
+        }
+        upsert: {
+          args: Prisma.ChannelJoinUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChannelJoinPayload>
+        }
+        aggregate: {
+          args: Prisma.ChannelJoinAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateChannelJoin>
+        }
+        groupBy: {
+          args: Prisma.ChannelJoinGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChannelJoinGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ChannelJoinCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChannelJoinCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -781,6 +931,25 @@ export const MessageScalarFieldEnum = {
 } as const
 
 export type MessageScalarFieldEnum = (typeof MessageScalarFieldEnum)[keyof typeof MessageScalarFieldEnum]
+
+
+export const JoinLinkScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  url: 'url',
+  createdAt: 'createdAt'
+} as const
+
+export type JoinLinkScalarFieldEnum = (typeof JoinLinkScalarFieldEnum)[keyof typeof JoinLinkScalarFieldEnum]
+
+
+export const ChannelJoinScalarFieldEnum = {
+  id: 'id',
+  date: 'date',
+  linkId: 'linkId'
+} as const
+
+export type ChannelJoinScalarFieldEnum = (typeof ChannelJoinScalarFieldEnum)[keyof typeof ChannelJoinScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -967,6 +1136,8 @@ export type GlobalOmitConfig = {
   postTag?: Prisma.PostTagOmit
   tag?: Prisma.TagOmit
   message?: Prisma.MessageOmit
+  joinLink?: Prisma.JoinLinkOmit
+  channelJoin?: Prisma.ChannelJoinOmit
 }
 
 /* Types for Logging */

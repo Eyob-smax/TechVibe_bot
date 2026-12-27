@@ -62,6 +62,10 @@ const server = createServer(async (req, res) => {
   if (method === 'sendMessage' && data.chat_id === unreachable) {
     return fail(403, 'Forbidden: bot was blocked by the user');
   }
+  if (method === 'createChatInviteLink') {
+    if (!data.name) return fail(400, 'Bad Request: no name');
+    return ok({ invite_link: `https://t.me/+${data.name}`, name: data.name });
+  }
   return ok(method.startsWith('answer') ? true : { message_id: 999 });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -103,6 +107,18 @@ const message = (text, { from = 5, ...extra } = {}) =>
         ],
       }),
       ...extra,
+    },
+  });
+const member = (from, to, url, chat = CHANNEL) =>
+  queue.push({
+    update_id: updateId++,
+    chat_member: {
+      chat,
+      from: { id: 5, first_name: 'Abebe' },
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: { status: from, user: { id: 5 } },
+      new_chat_member: { status: to, user: { id: 5 } },
+      ...(url && { invite_link: { invite_link: url } }),
     },
   });
 /** A message the bot sent earlier, as Telegram shows it in a reply or button. */
@@ -199,7 +215,7 @@ try {
     EMAIL_USER: '',
     EMAIL_PASS: '',
   };
-  let menu;
+  let menus;
   let question;
   const checks = {
     'an article is saved, dated and tagged': async () => {
@@ -334,8 +350,13 @@ try {
       message('rust'); // No news key configured.
       assert.match((await settle())[0].text, /could not fetch the news/);
     },
-    'the menu lists /ask': async () => {
-      assert.ok(menu.commands.some((c) => c.command === 'ask'));
+    'the menu lists /ask, and /links only for the admin': async () => {
+      const has = (menu, name) => menu.commands.some((c) => c.command === name);
+      const [everyone, admin] = menus;
+      assert.ok(has(everyone, 'ask') && !has(everyone, 'links'));
+      assert.equal(everyone.scope, undefined);
+      assert.ok(has(admin, 'links'));
+      assert.equal(admin.scope.chat_id, ADMIN);
     },
     'a question reaches the admin without the sender': async () => {
       message('/ask How did you learn Redis?');
@@ -476,6 +497,57 @@ try {
         /From @devwitheyob:\n\n• <a href="https:\/\/t\.me\/devwitheyob\/10">Read that<\/a> \(21 Jun 2026\)/,
       );
     },
+    'the admin makes one join link per place': async () => {
+      message('/links', { from: ADMIN });
+      assert.match((await settle())[0].text, /no join links yet/);
+      message('/links TikTok', { from: ADMIN });
+      const [made, reply] = await settle();
+      assert.equal(made.method, 'createChatInviteLink');
+      assert.equal(made.chat_id, '@devwitheyob');
+      assert.match(reply.text, /https:\/\/t\.me\/\+TikTok/);
+      // The same name again must not split the count over two links.
+      message('/links tiktok', { from: ADMIN });
+      const again = await settle();
+      assert.equal(again.length, 1);
+      assert.match(again[0].text, /Your TikTok link/);
+      message('/links My portfolio', { from: ADMIN });
+      message(`/links ${'x'.repeat(33)}`, { from: ADMIN });
+      assert.ok((await settle()).some((c) => /too long/.test(c.text)));
+      assert.equal(sql('SELECT count(*) FROM "JoinLink"'), '2');
+    },
+    'joins are counted per link, and nobody is recorded': async () => {
+      const tiktok = 'https://t.me/+TikTok';
+      member('left', 'member', tiktok);
+      member('kicked', 'member', tiktok);
+      member('left', 'member');
+      member('left', 'member', 'https://t.me/+made…');
+      // None of these is a new follower of this channel.
+      member('member', 'left');
+      member('member', 'administrator');
+      member('left', 'member', tiktok, { id: -9, type: 'channel' });
+      assert.deepEqual(await settle(), []);
+      sql(
+        `INSERT INTO "ChannelJoin" (date, "linkId") SELECT now() - interval '8 days', id FROM "JoinLink" WHERE name = 'TikTok'`,
+      );
+      message('/links', { from: ADMIN });
+      const [{ text }] = await settle();
+      assert.match(text, /TikTok: 2 this week, 3 in total\n.*\+TikTok/);
+      assert.match(text, /My portfolio: 0 this week, 0 in total/);
+      assert.match(text, /Without one of these links: 2 this week, 2 in total/);
+      assert.equal(
+        sql(
+          `SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns WHERE table_name = 'ChannelJoin'`,
+        ),
+        'date,id,linkId',
+      );
+    },
+    'nobody else can use /links': async () => {
+      message('/links');
+      message('/links Mine');
+      const calls = await settle();
+      assert.equal(calls.length, 2);
+      assert.ok(calls.every((c) => /do not know that command/.test(c.text)));
+    },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });
@@ -531,9 +603,10 @@ try {
     'startup',
   );
   const menuSet = async () => {
-    while (!(menu = calls.find((c) => c.method === 'setMyCommands'))) {
+    do {
       await sleep(20);
-    }
+      menus = calls.filter((c) => c.method === 'setMyCommands');
+    } while (menus.length < 2);
   };
   await within(menuSet(), 'the menu');
   calls.length = 0;
