@@ -308,6 +308,7 @@ try {
     EMAIL_PASS: '',
   };
   let menus;
+  let profile;
   let question;
   let voiceDraft;
   const checks = {
@@ -448,6 +449,8 @@ try {
       const [everyone, admin] = menus;
       assert.ok(has(everyone, 'start') && !has(everyone, 'links'));
       assert.equal(everyone.commands.length, 4);
+      assert.match(profile[0].short_description, /anonymous questions/);
+      assert.match(profile[1].description, /then press Start/);
       assert.equal(everyone.scope, undefined);
       assert.ok(has(admin, 'links'));
       assert.equal(admin.scope.chat_id, ADMIN);
@@ -996,6 +999,7 @@ try {
     do {
       await sleep(20);
       menus = calls.filter((c) => c.method === 'setMyCommands');
+      profile = calls.filter((c) => /Description$/.test(c.method));
     } while (menus.length < 2);
   };
   await within(menuSet(), 'the menu');
