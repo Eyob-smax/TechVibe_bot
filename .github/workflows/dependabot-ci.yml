@@ -1,0 +1,65 @@
+name: Dependabot CI
+
+on:
+  pull_request:
+    branches: [bot]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'Dockerfile'
+      - 'prisma/schema.prisma'
+      - '.github/dependabot.yml'
+      - '.github/workflows/**'
+  schedule:
+    # Weekly Monday 07:00 EAT (04:00 UTC), one hour after Dependabot runs.
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-audit:
+    name: Production dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Run npm audit (high/critical)
+        continue-on-error: true
+        run: |
+          {
+            echo "### npm audit (\`--omit=dev --audit-level=high\`)"
+            echo '```text'
+            npm audit --omit=dev --audit-level=high || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev --audit-level=high
+
+  prisma-client-check:
+    name: Prisma generated client check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Verify committed Prisma client matches installed version
+        run: git diff --exit-code prisma/generated
