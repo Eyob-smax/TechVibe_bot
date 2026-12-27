@@ -443,10 +443,11 @@ try {
       message('rust');
       assert.match((await settle())[0].text, /could not fetch the news/);
     },
-    'the menu lists /ask, and /links only for the admin': async () => {
+    'the menu is short, with /links only for the admin': async () => {
       const has = (menu, name) => menu.commands.some((c) => c.command === name);
       const [everyone, admin] = menus;
-      assert.ok(has(everyone, 'ask') && !has(everyone, 'links'));
+      assert.ok(has(everyone, 'start') && !has(everyone, 'links'));
+      assert.equal(everyone.commands.length, 4);
       assert.equal(everyone.scope, undefined);
       assert.ok(has(admin, 'links'));
       assert.equal(admin.scope.chat_id, ADMIN);
@@ -744,7 +745,7 @@ try {
       assert.match(gate.text, /• News 6 &lt;3\n• News 5/);
       const [[join], [joined]] = gate.reply_markup.inline_keyboard;
       assert.equal(join.url, 'https://t.me/devwitheyob');
-      message('📰 Last 5 posts', { from });
+      message('Last 5 Posts', { from });
       message('/ask Hello?', { from });
       message(undefined, { from, photo: [] });
       const calls = await settle();
@@ -763,7 +764,7 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 5);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -777,17 +778,19 @@ try {
         outsiders.delete(from);
         callback(from, joined.callback_data, sent(gate));
         assert.equal((await settle()).at(-1).reply_markup.force_reply, true);
-        message('📢 About the channel', { from });
+        message('Ask Eyob', { from });
+        await settle();
+        message('Projects', { from });
         const calls = await settle();
         assert.equal(calls.length, 1); // The button was not taken as a question.
-        assert.match(calls[0].text, /Subscribers: 1,222/);
+        assert.match(calls[0].text, /Pick a group/);
       },
     'a Telegram problem does not lock subscribers out': async () => {
       memberFails = true;
-      message('👤 About Eyob', { from: 21 });
-      const [fact] = await settle();
+      message('Projects', { from: 21 });
+      const [screen] = await settle();
       memberFails = false;
-      assert.match(fact.text, /Eyob says/);
+      assert.match(screen.text, /Pick a group/);
     },
     'every bottom button answers, and facts change in place': async () => {
       message('/start');
@@ -798,8 +801,14 @@ try {
         assert.equal(calls.length, 1, label);
         assert.ok(calls[0].reply_markup, label);
       }
-      message('❤️ What Eyob loves');
-      const [first] = await settle();
+      message('/about');
+      const [about] = await settle();
+      assert.match(about.text, /Subscribers: 1,222/);
+      const love = about.reply_markup.inline_keyboard[0][1];
+      callback(5, love.callback_data, sent(about));
+      const first = (await settle()).at(-1);
+      callback(5, 'menu:about', sent(about));
+      assert.equal((await settle()).at(-1).text, about.text);
       const seen = new Set([first.text]);
       let next = first.reply_markup.inline_keyboard[0][0].callback_data;
       for (let i = 0; i < 4; i++) {
@@ -842,7 +851,7 @@ try {
       assert.deepEqual(await press('pf:here', shown), []);
     },
     'experience, skills and contact share one message': async () => {
-      message('💼 Experience & resume');
+      message('Experience & Resume');
       const [home] = await settle();
       const buttons = home.reply_markup.inline_keyboard.flat();
       for (const { text, callback_data } of buttons) {
@@ -901,7 +910,7 @@ try {
         /1\. News 6 &lt;3\n<a href="https:\/\/t\.me\/devwitheyob\/6"/,
       );
       assert.doesNotMatch(text, /News 1|TechVibe/);
-      message('📚 Find an article');
+      message('Find an Article');
       const [{ reply_markup }] = await settle();
       const topics = reply_markup.inline_keyboard.flat();
       const topic = topics.find((t) => t.text === 'Go');
