@@ -15,6 +15,7 @@ import {
   formatApplicantDecision,
   formatApplicationCaption,
   formatChannelJobPost,
+  formatChannelJobTeaser,
   formatJobCard,
   formatPositionFilled,
   JobInput,
@@ -366,7 +367,9 @@ export class JobsService {
     }
 
     const match =
-      /^job:(view|apply|skipnote|publish|keep|discard|close):(\d+)$/.exec(data);
+      /^job:(view|apply|skipnote|publish|tease|keep|discard|close):(\d+)$/.exec(
+        data,
+      );
     if (!match) {
       await ctx.answerCbQuery();
       return;
@@ -374,7 +377,9 @@ export class JobsService {
 
     const action = match[1];
     const jobId = Number(match[2]);
-    const adminOnly = ['publish', 'keep', 'discard', 'close'].includes(action);
+    const adminOnly = ['publish', 'tease', 'keep', 'discard', 'close'].includes(
+      action,
+    );
     if (adminOnly && !this.questions.isAdmin(ctx)) {
       await ctx.answerCbQuery();
       return;
@@ -410,6 +415,11 @@ export class JobsService {
 
     if (action === 'publish') {
       await this.publishJob(ctx, jobId);
+      return;
+    }
+
+    if (action === 'tease') {
+      await this.teaseJobOnChannel(ctx, jobId);
       return;
     }
 
@@ -534,6 +544,12 @@ export class JobsService {
             callback('💾 Save in bot only', `job:keep:${created.id}`),
             callback('🗑️ Discard', `job:discard:${created.id}`),
           ],
+          [
+            callback(
+              '📢 Tease on channel (Check bot)',
+              `job:tease:${created.id}`,
+            ),
+          ],
         ]),
       },
     );
@@ -547,8 +563,12 @@ export class JobsService {
     this.publishing.add(jobId);
     try {
       const job = await this.database.job.findUnique({ where: { id: jobId } });
-      if (!job || job.status !== 'draft') {
-        await ctx.answerCbQuery('This draft is no longer available.');
+      if (!job || job.status === 'closed') {
+        await ctx.answerCbQuery('This job is closed or unavailable.');
+        return;
+      }
+      if (job.channelMessageId) {
+        await ctx.answerCbQuery('This job is already posted on the channel.');
         return;
       }
       const username = ctx.botInfo.username;
@@ -586,6 +606,64 @@ export class JobsService {
     } catch (error) {
       this.logger.error(`Could not post job #${jobId}: ${errorMessage(error)}`);
       await ctx.answerCbQuery('Failed to post to channel.');
+    } finally {
+      this.publishing.delete(jobId);
+    }
+  }
+
+  private async teaseJobOnChannel(ctx: Context, jobId: number) {
+    if (this.publishing.has(jobId)) {
+      await ctx.answerCbQuery('Already posting...');
+      return;
+    }
+    this.publishing.add(jobId);
+    try {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job || job.status === 'closed') {
+        await ctx.answerCbQuery('This job is closed or unavailable.');
+        return;
+      }
+      const wasDraft = job.status === 'draft';
+      const username = ctx.botInfo.username;
+      const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
+      const botBtn = communityBotButton(username);
+
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelJobTeaser(job, username),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [url('📄 Check Job & Apply on Bot', applyUrl)],
+            ...(botBtn ? [[botBtn]] : []),
+          ]),
+        },
+      );
+      const channelMessageId = job.channelMessageId ?? posted.message_id;
+      await this.database.job.update({
+        where: { id: job.id },
+        data: { status: 'open', channelMessageId },
+      });
+      this.logger.log(
+        `[Audit] action=job.tease target=${job.id} messageId=${posted.message_id}`,
+      );
+      await ctx.answerCbQuery('Teaser posted to channel!');
+      await ctx.reply(
+        `📢 Posted job teaser for <b>${escapeHtml(job.title)}</b>: ${CHANNEL_URL}/${posted.message_id}`,
+        HTML,
+      );
+      if (wasDraft) {
+        await this.alerts.notifyNewJob({
+          ...job,
+          status: 'open',
+          channelMessageId,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Could not tease job #${jobId}: ${errorMessage(error)}`,
+      );
+      await ctx.answerCbQuery('Failed to post teaser to channel.');
     } finally {
       this.publishing.delete(jobId);
     }
@@ -652,8 +730,19 @@ export class JobsService {
       ...(job.status === 'open' && !userApplication
         ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
         : []),
+      ...(isAdmin && job.status === 'open' && !job.channelMessageId
+        ? [[callback('📣 Post full job to channel', `job:publish:${job.id}`)]]
+        : []),
       ...(isAdmin && job.status === 'open'
-        ? [[callback('🔒 Close job', `job:close:${job.id}`)]]
+        ? [
+            [
+              callback(
+                '📢 Tease on channel (Check bot)',
+                `job:tease:${job.id}`,
+              ),
+            ],
+            [callback('🔒 Close job', `job:close:${job.id}`)],
+          ]
         : []),
       [
         callback(

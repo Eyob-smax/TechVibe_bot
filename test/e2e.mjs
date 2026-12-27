@@ -1891,6 +1891,70 @@ try {
           afterMute.some((c) => c.method === 'sendMessage' && c.chat_id === 99),
           true,
         );
+
+        // 5. Already-created bot-only job (QA Engineer) can be teased OR posted to channel later.
+        const qaId = Number(
+          sql('SELECT id FROM "Job" WHERE title = \'QA Engineer\''),
+        );
+        message(`/start apply-${qaId}`, { from: ADMIN });
+        const [qaCard] = await settle();
+        const qaBtns = qaCard.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          qaBtns.some((b) => b.callback_data === `job:publish:${qaId}`),
+        );
+        assert.ok(qaBtns.some((b) => b.callback_data === `job:tease:${qaId}`));
+
+        // Non-admin cannot trigger tease.
+        callback(5, `job:tease:${qaId}`, sent(qaCard));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+
+        // Admin sends teaser to channel.
+        callback(ADMIN, `job:tease:${qaId}`, sent(qaCard));
+        const teaseCalls = await settle();
+        const chTease = teaseCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chTease);
+        assert.match(chTease.text, /New Job on the Bot — Go Check It Out!/);
+        assert.equal(
+          chTease.reply_markup.inline_keyboard[0][0].url,
+          `https://t.me/tv_bot?start=apply-${qaId}`,
+        );
+        assert.equal(
+          chTease.reply_markup.inline_keyboard[1][0].url,
+          'https://t.me/tv_bot',
+        );
+
+        // Admin creates a bot-only job, then posts the FULL job to the channel later.
+        message('/postjob Go Engineer | Remote | Build distributed APIs', {
+          from: ADMIN,
+        });
+        const [goPrev] = await settle();
+        callback(
+          ADMIN,
+          goPrev.reply_markup.inline_keyboard[1][0].callback_data,
+          sent(goPrev),
+        );
+        await settle();
+        const goId = Number(
+          sql('SELECT id FROM "Job" WHERE title = \'Go Engineer\''),
+        );
+        message(`/start apply-${goId}`, { from: ADMIN });
+        const [goCard] = await settle();
+        callback(ADMIN, `job:publish:${goId}`, sent(goCard));
+        const laterPub = await settle();
+        const chGo = laterPub.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chGo);
+        assert.match(chGo.text, /Hiring: Go Engineer/);
+        assert.equal(
+          sql(`SELECT "channelMessageId" FROM "Job" WHERE id = ${goId}`),
+          '999',
+        );
       },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };

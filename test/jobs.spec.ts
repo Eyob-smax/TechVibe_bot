@@ -2,6 +2,7 @@ import {
   formatApplicantDecision,
   formatApplicationCaption,
   formatChannelJobPost,
+  formatChannelJobTeaser,
   formatPositionFilled,
   parseJobInput,
   validateCvDocument,
@@ -92,6 +93,25 @@ describe('jobs format and validation', () => {
     );
     expect(html).toContain('Hiring: Backend &lt;Dev&gt;');
     expect(html).toContain('Node &amp; Postgres');
+    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).toContain('#TechVibe #jobs');
+  });
+
+  it('formats channel job teaser post with escaping and bot CTA', () => {
+    const html = formatChannelJobTeaser(
+      {
+        id: 2,
+        title: 'Cloud & <SRE>',
+        location: 'Remote',
+        compensation: 'Paid',
+        details: 'Kubernetes',
+        deadline: null,
+        status: 'open',
+      },
+      'techvibe_zbot',
+    );
+    expect(html).toContain('New Job on the Bot — Go Check It Out!');
+    expect(html).toContain('Cloud &amp; &lt;SRE&gt;');
     expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
     expect(html).toContain('#TechVibe #jobs');
   });
