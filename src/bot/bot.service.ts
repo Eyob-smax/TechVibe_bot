@@ -1,312 +1,381 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectBot, On } from 'nestjs-telegraf';
+import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
-// import { CallbackQuery } from 'telegraf/typings/core/types/typegram';
-import { addTags, formatDate, FormatPostData } from './utils/uitls.js';
-import { EmailService } from '../email_service/email_service.service.js';
+import {
+  CHANNEL_MENTION,
+  FormattedText,
+  ParsedPost,
+  parsePost,
+  reattachEntities,
+  shouldSavePost,
+  TextEntity,
+  withFooter,
+} from './utils/post-text.js';
+import { findSecret } from './utils/post-rules.js';
 import { PostsService } from '../posts/posts.service.js';
 import { AiService } from '../ai/ai.service.js';
 
+const MAX_TEXT_LENGTH = 4096;
+const MAX_CAPTION_LENGTH = 1024;
+const MAX_SUGGESTIONS = 50;
+const CAPTIONED_MEDIA = [
+  'photo',
+  'video',
+  'document',
+  'audio',
+  'animation',
+  'voice',
+];
+
+/** The parts of a Telegram channel post this bot reads. */
+export interface ChannelPost {
+  message_id: number;
+  /** Unix time in seconds. */
+  date: number;
+  chat: { id: number; username?: string };
+  text?: string;
+  caption?: string;
+  entities?: TextEntity[];
+  caption_entities?: TextEntity[];
+  media_group_id?: string;
+  forward_origin?: unknown;
+  forward_date?: number;
+  link_preview_options?: object;
+  reply_markup?: object;
+}
+
+interface GrammarSuggestion {
+  chatId: number;
+  isCaption: boolean;
+  content: FormattedText;
+  linkPreviewOptions?: object;
+  replyMarkup?: object;
+}
+
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 @Injectable()
-export class BotService {
+export class BotService implements OnModuleInit {
   private readonly logger = new Logger(BotService.name);
-  grammarUpdates = new Map<
-    number,
-    { text: string; entities: any[]; caption: boolean }
-  >();
-  private bot_admin_id: number;
+  private readonly suggestions = new Map<number, GrammarSuggestion>();
+  private readonly adminId: number;
+  private readonly channelId: string;
+
   constructor(
-    private config: ConfigService,
+    config: ConfigService,
     @InjectBot() private readonly bot: Telegraf,
-    private readonly emailService: EmailService,
-    private readonly postService: PostsService,
+    private readonly posts: PostsService,
     private readonly ai: AiService,
   ) {
-    this.bot_admin_id = Number(this.config.get<string>('BOT_ADMIN_ID')!);
+    this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
+    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
+  }
+
+  onModuleInit() {
+    // Tell the admin as well; the library's own handler only writes to the log.
+    this.bot.catch((error) => this.reportFailure('handling an update', error));
   }
 
   async onChannelPost(ctx: Context) {
-    const techVibeChannelId = this.config.get<string>('CHANNEL_ID');
+    const post = ctx.channelPost as unknown as ChannelPost | undefined;
+    if (!post || !this.isOurs(post)) return;
 
-    const channelId = ctx?.channelPost?.chat?.id?.toString();
+    const isText = post.text !== undefined;
+    // Polls, stickers and service messages have no text that could be edited.
+    if (!isText && !CAPTIONED_MEDIA.some((kind) => kind in post)) return;
+    // An album shows its caption only while exactly one item has one.
+    if (post.media_group_id && !post.caption) return;
 
-    if (!channelId || !techVibeChannelId) {
-      return await this.bot.telegram.sendMessage(
-        this.bot_admin_id,
-        `<b>ERROR</b> \n\nChannel ID is not configured properly.`,
-        { parse_mode: 'HTML' },
-      );
-    }
+    const { original, parsed } = this.read(post);
+    // Stop here: saving, tagging or a grammar check would spread it further.
+    if (await this.warnAboutSecret(post, original)) return;
 
-    try {
-      const post = ctx.channelPost as any;
-
-      const originalText = post.text || post.caption || '';
-      const { taggedText, allowUpdateGrammar } = addTags(originalText);
-      const entities = this.prepareEntities(post, taggedText);
-
-      await this.handlePostSaving(post);
-      if (allowUpdateGrammar) {
-        await this.updateGrammar(taggedText, post, channelId as string);
-      } else {
-        taggedText !== originalText &&
-          (await this.editPostMessage(
-            post,
-            channelId as string,
-            taggedText,
-            entities,
-          ));
-      }
-      taggedText !== originalText
-        ? await this.notifyAdminOnUpdate(
-            this.bot_admin_id,
-            originalText,
-            taggedText,
-            post.entities,
-          )
-        : null;
-
-      this.logger.log('✅ Channel post processed successfully.');
-    } catch (err: any) {
-      this.handleError(err, this.bot_admin_id);
-    }
-  }
-
-  private prepareEntities(post: any, taggedText: string): any[] {
-    const originalEntities = post.entities || post.caption_entities || [];
-    let entities = originalEntities.map((e: any) => ({ ...e }));
-
-    const target = '@devwitheyob';
-    let offset = taggedText.indexOf(target);
-    while (offset !== -1) {
-      entities.push({
-        type: 'bold',
-        offset,
-        length: target.length,
-      });
-      offset = taggedText?.indexOf(target, offset + target.length);
-    }
-
-    entities.sort((a: any, b: any) => a.offset - b.offset);
-    return entities;
-  }
-
-  private async handlePostSaving(post: any): Promise<void> {
-    const textToFormat = post.text || post.caption;
-    const userID = this.config.get<number>('BOT_ADMIN_ID');
-
-    if (!textToFormat) {
-      throw new Error('text to format is undefined');
-    }
-
-    if (!userID) {
-      throw new Error('User id is not configured from the .env');
-    }
-
-    const { textWithoutTags, uniqueTags, skipThis, saveThis } =
-      FormatPostData(textToFormat);
-
-    const shouldSave =
-      (uniqueTags?.length > 0 &&
-        uniqueTags.includes('#ArticleOfTheDay') &&
-        !skipThis) ||
-      saveThis;
-
-    if (!shouldSave) return;
-
-    const tagsToSave = uniqueTags.includes('#save')
-      ? uniqueTags.filter((tag) => tag !== '#save').slice(0, 1)
-      : uniqueTags;
-
-    const { message } = await this.postService.saveNewPosts({
-      post: textWithoutTags,
-      tags: tagsToSave,
-      date: new Date(post?.date),
-      date_string: new Date().toDateString() || 'default',
-      post_link: `https://t.me/devwitheyob/${post?.message_id}`,
-    });
-
-    if (message) {
-      await this.bot.telegram.sendMessage(userID, message, {
-        parse_mode: 'HTML',
-      });
-    }
-  }
-
-  private async editPostMessage(
-    post: any,
-    channelId: string,
-    taggedText: string,
-    entities: any[],
-  ): Promise<void> {
-    if (post.text && post.text !== taggedText) {
-      await this.bot.telegram.editMessageText(
-        channelId,
-        post.message_id,
-        undefined,
-        taggedText,
-        { entities },
-      );
-    } else if (
-      post.caption ||
-      post.photo ||
-      post.video ||
-      post.document ||
-      post.audio ||
-      post.animation
-    ) {
-      post.caption !== taggedText &&
-        (await this.bot.telegram.editMessageCaption(
-          channelId,
-          post.message_id,
-          undefined,
-          taggedText,
-          { caption_entities: entities },
-        ));
-    }
-  }
-
-  private async notifyAdminOnUpdate(
-    adminId: number,
-    originalText: string,
-    taggedText: string,
-    entities: any[],
-  ): Promise<void> {
-    await this.bot.telegram.sendMessage(
-      adminId,
-      `A post was just updated on your channel:\n\n${originalText}\n<b>Updated post:</b>\n<i>${taggedText}</i>`,
-      { parse_mode: 'HTML', entities },
+    // Independent steps: a database outage must not stop the tagging, and a
+    // Telegram refusal must not lose the journal entry.
+    await this.attempt('saving the post', () => this.savePost(post, parsed));
+    await this.attempt('tagging the post', () =>
+      this.tagPost(post, original, parsed),
     );
-  }
-
-  private async updateGrammar(text: string, post: any, channelId: string) {
-    const isCaption =
-      post.caption ||
-      post.photo ||
-      post.video ||
-      post.document ||
-      post.audio ||
-      post.animation
-        ? true
-        : false;
-    try {
-      const updatedText = await this.ai.updateText(text);
-      if (updatedText === 'no grammar update') {
-        const entities = this.prepareEntities(post, text);
-        await this.editPostMessage(post, channelId, text, entities);
-        return;
-      }
-      const newEntities: any[] = [];
-      const target = '@devwitheyob';
-      let offset = updatedText.indexOf(target);
-      while (offset !== -1) {
-        newEntities.push({
-          type: 'bold',
-          offset,
-          length: target.length,
-        });
-        offset = updatedText.indexOf(target, offset + target.length);
-      }
-      newEntities.sort((a: any, b: any) => a.offset - b.offset);
-
-      this.grammarUpdates.set(post.message_id, {
-        caption: isCaption,
-        text: updatedText,
-        entities: newEntities,
-      });
-
-      const adminId = Number(this.config.get<string>('BOT_ADMIN_ID'));
-      const kb = Markup.inlineKeyboard([
-        [Markup.button.callback('Post it', `post_grammar:${post.message_id}`)],
-      ]);
-      await this.bot.telegram.sendMessage(
-        adminId,
-        `Suggested grammar update:\n\n${updatedText}`,
-        {
-          reply_markup: kb.reply_markup,
-        },
+    if (parsed.wantsGrammar && parsed.body.text && !this.isForwarded(post)) {
+      await this.attempt('suggesting a grammar fix', () =>
+        this.suggestGrammar(post, parsed),
       );
-    } catch (error) {
-      this.logger.error('Failed to update grammar', error);
     }
   }
 
-  private handleError(err: any, adminId: number): void {
-    this.logger.error('❌ Failed to process channel post', err?.message);
+  /**
+   * Keeps the journal in step with a post that was edited on the channel.
+   *
+   * Never edits the post back: whoever changed it by hand meant it that way.
+   */
+  async onEditedChannelPost(ctx: Context) {
+    const post = ctx.editedChannelPost as unknown as ChannelPost | undefined;
+    if (!post || !this.isOurs(post)) return;
 
-    try {
-      this.bot.telegram.sendMessage(
-        adminId,
-        `🚨 Error in Telegram Bot\n\n${err.message}\n<pre>${err.message}</pre>`,
-        { parse_mode: 'HTML' },
+    const { original, parsed } = this.read(post);
+    if (!parsed.body.text) return;
+    if (await this.warnAboutSecret(post, original)) return;
+
+    await this.attempt('updating the journal', async () => {
+      const link = this.linkTo(post);
+      const updated = await this.posts.updateSavedPost(
+        link,
+        parsed.body.text,
+        parsed.topics,
       );
+      if (updated)
+        await this.notifyAdmin(`📝 Updated in your journal: ${link}`);
+    });
+  }
 
-      // this.emailService.sendMail(
-      //   'eyobsmax@gmail.com',
-      //   '🚨 Error in Telegram Bot',
-      //   `<b>An error occurred while processing a channel post:</b><br><pre>${err.message}</pre>`,
-      // );
+  private read(post: ChannelPost) {
+    const original = post.text ?? post.caption ?? '';
+    const entities = post.entities ?? post.caption_entities ?? [];
+    return { original, parsed: parsePost(original, entities) };
+  }
 
-      this.logger.log('📧 Error notification sent successfully.');
-    } catch (notifyErr: any) {
-      this.logger.error(
-        '❌ Failed to send error notification email',
-        notifyErr?.message,
-      );
-    }
+  private async warnAboutSecret(
+    post: ChannelPost,
+    text: string,
+  ): Promise<boolean> {
+    const secret = findSecret(text);
+    if (!secret) return false;
+    await this.notifyAdmin(
+      `🔑 This post seems to contain ${secret}: ${this.linkTo(post)}\nDelete the post and replace the key: people may already have seen it. I did not save or change the post.`,
+    );
+    return true;
+  }
+
+  /** The bot can be added to any channel; it must only ever act on this one. */
+  private isOurs(post: ChannelPost): boolean {
+    if (this.isOwnChannel(post)) return true;
+    this.logger.warn(`Ignored a post from another channel (${post.chat.id})`);
+    return false;
   }
 
   async handleCallbackQuery(ctx: Context) {
     const query = ctx.callbackQuery;
-    if (!query) {
-      return console.log('no query');
+    if (!query || !('data' in query)) return;
+
+    const match = /^post_grammar:(\d+)$/.exec(query.data);
+    if (!match || query.from.id !== this.adminId) {
+      await ctx.answerCbQuery();
+      return;
     }
-    if (!('data' in query)) return;
 
-    const data = query.data;
-    if (data.startsWith('post_grammar:')) {
-      const messageId = Number(data.split(':')[1]);
-      const update = this.grammarUpdates.get(messageId);
+    const messageId = Number(match[1]);
+    const suggestion = this.suggestions.get(messageId);
+    if (!suggestion) {
+      await ctx.answerCbQuery(
+        'This suggestion expired when the bot restarted.',
+      );
+      return;
+    }
 
-      if (!update) {
-        await ctx.answerCbQuery('Update expired or not found.');
-        return;
-      }
+    try {
+      await this.editPost(
+        suggestion.chatId,
+        messageId,
+        suggestion.isCaption,
+        suggestion.content,
+        {
+          link_preview_options: suggestion.linkPreviewOptions,
+          reply_markup: suggestion.replyMarkup,
+        },
+      );
+    } catch (error) {
+      // Kept in the map, so the button can be pressed again.
+      await ctx.answerCbQuery('Failed to post.');
+      await this.reportFailure('posting the grammar fix', error);
+      return;
+    }
+    this.suggestions.delete(messageId);
+    await ctx.answerCbQuery('Posted successfully!');
+  }
 
-      try {
-        const channelId = this.config.get<string>('CHANNEL_ID');
-        if (!channelId) {
-          console.log('no channel id');
-          return;
-        }
-        if (update.caption) {
-          await this.bot.telegram.editMessageCaption(
-            channelId,
-            messageId,
-            undefined,
-            update.text,
-            { caption_entities: update.entities },
-          );
-        } else {
-          await this.bot.telegram.editMessageText(
-            channelId,
-            messageId,
-            undefined,
-            update.text,
-            {
-              entities: update.entities,
-            },
-          );
-        }
+  private isForwarded(post: ChannelPost): boolean {
+    return Boolean(post.forward_origin || post.forward_date);
+  }
 
-        await ctx.answerCbQuery('Posted successfully!');
-      } catch (err) {
-        await ctx.answerCbQuery('Failed to post.');
-        this.handleError(err, this.bot_admin_id);
-      } finally {
-        this.grammarUpdates.delete(messageId);
-      }
+  private isOwnChannel(post: ChannelPost): boolean {
+    return (
+      this.channelId === String(post.chat.id) ||
+      (post.chat.username !== undefined &&
+        this.channelId.toLowerCase() === `@${post.chat.username.toLowerCase()}`)
+    );
+  }
+
+  private async savePost(post: ChannelPost, parsed: ParsedPost) {
+    if (!shouldSavePost(parsed) || !parsed.body.text) return;
+
+    // Telegram sends seconds, Date expects milliseconds.
+    const date = new Date(post.date * 1000);
+    const link = this.linkTo(post);
+    const result = await this.posts.saveNewPost({
+      post: parsed.body.text,
+      tags: parsed.topics,
+      date,
+      date_string: date.toDateString(),
+      post_link: link,
+    });
+    if (result === 'saved') {
+      await this.notifyAdmin(`✅ Saved to your journal: ${link}`);
+    } else if (result === 'repeat') {
+      await this.notifyAdmin(
+        `♻️ Not saved, this article is already in your journal: ${link}`,
+      );
+    }
+  }
+
+  private async tagPost(
+    post: ChannelPost,
+    original: string,
+    parsed: ParsedPost,
+  ) {
+    const isCaption = post.text === undefined;
+    const limit = isCaption ? MAX_CAPTION_LENGTH : MAX_TEXT_LENGTH;
+    let suggested = parsed.noTag ? [] : parsed.suggestedTags;
+    let tagged = parsed.noTag
+      ? parsed.body
+      : withFooter(parsed.body, parsed.footerTags);
+    if (tagged.text.length > limit && suggested.length > 0) {
+      // The bot's own ideas are the first thing to give up for space.
+      const chosen = parsed.footerTags.filter((t) => !suggested.includes(t));
+      tagged = withFooter(parsed.body, chosen);
+      suggested = [];
+    }
+    if (tagged.text === original || !tagged.text) return;
+
+    // Telegram never allows a forwarded message to be edited.
+    if (this.isForwarded(post)) return;
+
+    if (tagged.text.length > limit) {
+      await this.notifyAdmin(
+        `⚠️ Not tagged, it would go over Telegram's ${limit}-character limit: ${this.linkTo(post)}`,
+      );
+      return;
+    }
+
+    await this.editPost(post.chat.id, post.message_id, isCaption, tagged, post);
+    const picked = suggested.length
+      ? `\nTopics I picked: ${suggested.join(' ')}`
+      : '';
+    await this.notifyAdmin(
+      `🏷️ Tagged your post: ${this.linkTo(post)}${picked}`,
+    );
+  }
+
+  private async suggestGrammar(post: ChannelPost, parsed: ParsedPost) {
+    const corrected = await this.ai.correctGrammar(parsed.body.text);
+    if (corrected === parsed.body.text) {
+      await this.notifyAdmin(`👌 No grammar changes for ${this.linkTo(post)}`);
+      return;
+    }
+
+    // Only the body goes through the model, so it cannot touch the tags.
+    const body = reattachEntities(parsed.body, corrected);
+    const content = parsed.noTag ? body : withFooter(body, parsed.footerTags);
+    const isCaption = post.text === undefined;
+    if (
+      content.text.length > (isCaption ? MAX_CAPTION_LENGTH : MAX_TEXT_LENGTH)
+    ) {
+      await this.notifyAdmin('⚠️ The corrected text is too long to post.');
+      return;
+    }
+
+    if (
+      this.suggestions.size >= MAX_SUGGESTIONS &&
+      !this.suggestions.has(post.message_id)
+    ) {
+      const oldest = this.suggestions.keys().next();
+      if (!oldest.done) this.suggestions.delete(oldest.value);
+    }
+
+    this.suggestions.set(post.message_id, {
+      chatId: post.chat.id,
+      isCaption,
+      content,
+      linkPreviewOptions: post.link_preview_options,
+      replyMarkup: post.reply_markup,
+    });
+    await this.notifyAdmin(
+      `✍️ Suggested grammar fix for ${this.linkTo(post)}:`,
+    );
+    await this.bot.telegram.sendMessage(this.adminId, content.text, {
+      entities: content.entities as never,
+      ...Markup.inlineKeyboard([
+        Markup.button.callback('Post it', `post_grammar:${post.message_id}`),
+      ]),
+    });
+  }
+
+  private async editPost(
+    chatId: number,
+    messageId: number,
+    isCaption: boolean,
+    { text, entities }: FormattedText,
+    post?: Pick<ChannelPost, 'link_preview_options' | 'reply_markup'>,
+  ) {
+    // Telegram drops buttons and preview settings that an edit leaves out.
+    const markup = post?.reply_markup
+      ? { reply_markup: post.reply_markup }
+      : {};
+    if (isCaption) {
+      await this.bot.telegram.editMessageCaption(
+        chatId,
+        messageId,
+        undefined,
+        text,
+        { caption_entities: entities, ...markup } as never,
+      );
+      return;
+    }
+    await this.bot.telegram.editMessageText(
+      chatId,
+      messageId,
+      undefined,
+      text,
+      {
+        entities,
+        ...(post?.link_preview_options
+          ? { link_preview_options: post.link_preview_options }
+          : {}),
+        ...markup,
+      } as never,
+    );
+  }
+
+  private linkTo(post: ChannelPost): string {
+    // Lower case, like every link already stored: they are compared as text.
+    const channel = (
+      post.chat.username ?? CHANNEL_MENTION.slice(1)
+    ).toLowerCase();
+    return `https://t.me/${channel}/${post.message_id}`;
+  }
+
+  private async attempt(what: string, step: () => Promise<void>) {
+    try {
+      await step();
+    } catch (error) {
+      await this.reportFailure(what, error);
+    }
+  }
+
+  private async reportFailure(what: string, error: unknown) {
+    this.logger.error(`Failed while ${what}: ${errorMessage(error)}`);
+    await this.notifyAdmin(
+      `🚨 Failed while ${what}:\n${errorMessage(error).slice(0, 1000)}`,
+    );
+  }
+
+  /** Plain text, and never throws: it is called from error handlers. */
+  private async notifyAdmin(text: string) {
+    try {
+      await this.bot.telegram.sendMessage(this.adminId, text);
+    } catch (error) {
+      this.logger.error(`Could not message the admin: ${errorMessage(error)}`);
     }
   }
 }

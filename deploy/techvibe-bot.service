@@ -1,0 +1,22 @@
+[Unit]
+Description=TechVibe Telegram bot
+Wants=network-online.target
+After=network-online.target
+# Never give up: at boot the network can take a while to appear.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=@NODE@ dist/src/main.js
+Environment=NODE_ENV=production
+Restart=always
+# Retry after 5 seconds, easing off to every 5 minutes.
+RestartSec=5
+RestartSteps=6
+RestartMaxDelaySec=300
+# 78 means .env is wrong; restarting cannot fix that.
+RestartPreventExitStatus=78
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

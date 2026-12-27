@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateMessageDto } from './dto/create-message.dto.js';
@@ -11,6 +12,8 @@ import { EmailService } from '../email_service/email_service.service.js';
 
 @Injectable()
 export class MessageService {
+  private readonly logger = new Logger(MessageService.name);
+
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly emailService: EmailService,
@@ -21,7 +24,7 @@ export class MessageService {
       const { email, message, subject, name } = createMessageDto;
 
       if (!message) {
-        throw new BadRequestException('Name and message are required');
+        throw new BadRequestException('Message is required');
       }
 
       const createdMessage = await this.databaseService.message.create({
@@ -33,13 +36,19 @@ export class MessageService {
         },
       });
 
-      await this.emailService.sendMail(
-        subject || 'New Contact Form Submission',
-        message,
-        name,
-        email,
-        'contact',
-      );
+      // The message is stored by now. Failing the request over the email would
+      // only make the visitor send it again.
+      try {
+        await this.emailService.sendMail(
+          createdMessage.subject ?? 'New Contact Form Submission',
+          message,
+          name,
+          email,
+          'contact',
+        );
+      } catch (error) {
+        this.logger.error(`Email not sent: ${(error as Error).message}`);
+      }
 
       return createdMessage;
     } catch (error) {

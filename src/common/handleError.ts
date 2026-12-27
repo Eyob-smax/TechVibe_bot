@@ -33,10 +33,12 @@ export function mapPrismaErrorToHttp(error: unknown): Error {
   }
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    const meta = error.meta || {};
-    const target = Array.isArray(meta.target)
-      ? meta.target.join(', ')
-      : meta.target;
+    const fields = error.meta?.target;
+    const target = Array.isArray(fields)
+      ? fields.join(', ')
+      : typeof fields === 'string'
+        ? fields
+        : undefined;
 
     switch (error.code) {
       case 'P1000':

@@ -1,98 +1,75 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# TechVibe Bot
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Looks after the [@devwitheyob](https://t.me/devwitheyob) Telegram channel. For each new post it:
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- adds the `@devwitheyob #TechVibe` footer, keeping links and formatting in place
+- saves articles to the database behind the portfolio's Dev Journal
+- suggests a grammar fix, which goes live only when the admin presses **Post it**
 
-## Description
+It also follows these rules, which `/rules` lists in Telegram:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Topics:** a post without topic tags gets up to three, picked from its text. A word counts when it is in the opening line or comes up more than once.
+- **Articles:** a post that starts with "Article of the day" gets `#ArticleOfTheDay` and is saved. The same text is never saved twice.
+- **Tidying:** misspelled channel tags are corrected; extra blank lines and trailing spaces go. Code blocks are left alone.
+- **Edits:** editing a saved post on the channel updates the journal.
+- **Secrets:** a post containing something like a token, private key or database password is not saved, changed or sent to Gemini. The admin gets a warning instead.
 
-## Project setup
+The topic words, spelling corrections and secret patterns are lists in `src/bot/utils/post-rules.ts`.
 
-```bash
-$ npm install
-```
+In a private chat, anyone can:
 
-## Compile and run the project
+- **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
+- **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
 
-```bash
-# development
-$ npm run start
+### Answering questions
 
-# watch mode
-$ npm run start:dev
+The admin gets each question as a message, without the sender. Reply to it with an answer, and the bot shows the finished post, with the question quoted above the answer and the `#sma` tag. It goes live only with **Post it**. To change the answer, reply to the question or the draft again.
 
-# production mode
-$ npm run start:prod
-```
+Who asked is not stored or logged. The bot keeps the sender's id in memory for an hour, only to limit each person to five questions an hour. The questions themselves exist only in the admin's chat.
 
-## Run tests
+## Tags that control the bot
+
+| Tag in the post | Effect |
+| --- | --- |
+| `#ArticleOfTheDay` | Save the post to the journal |
+| `#save` | Save it even without `#ArticleOfTheDay` |
+| `#skip` | Do not save it |
+| `#gupdate` | Suggest a grammar fix |
+| `#notag` | Do not add the footer |
+
+All of these except `#ArticleOfTheDay` are removed from the published post. Lines made only of tags move to the footer; tags inside a sentence stay where they are.
+
+## Setup
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm ci
+cp .env.example .env    # then fill it in
+npm run start:dev
 ```
 
-## Deployment
+The bot must be an admin of the channel with permission to post and edit messages. Send it `/start` once so it can message you.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Start with the computer (Linux)
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+./deploy/install-service.sh
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+This builds the bot and installs it as a systemd user service. Run it again after changing the code.
 
-## Resources
+```bash
+systemctl --user status techvibe-bot      # is it running?
+journalctl --user -u techvibe-bot -f      # logs
+systemctl --user restart techvibe-bot     # after changing .env
+systemctl --user disable --now techvibe-bot
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+Run only one copy at a time: Telegram refuses a second one. Telegram keeps unread posts for 24 hours, so posts made while the computer is off for longer than that are missed.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Checks
 
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```bash
+npm run lint
+npm test
+npm run test:e2e   # needs Docker; contacts nothing real
+```
