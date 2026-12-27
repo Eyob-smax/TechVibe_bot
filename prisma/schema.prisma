@@ -196,3 +196,13 @@ model WeeklyRecap {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
+
+/// A private bot user who receives alerts for new resources and jobs (can mute anytime).
+model BotSubscriber {
+  userId        BigInt   @id
+  alertsEnabled Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([alertsEnabled])
+}

@@ -99,3 +99,8 @@ export type Bookmark = Prisma.BookmarkModel
  * Cached weekly digest (generated once with a 1-sentence AI summary and reused for everyone).
  */
 export type WeeklyRecap = Prisma.WeeklyRecapModel
+/**
+ * Model BotSubscriber
+ * A private bot user who receives alerts for new resources and jobs (can mute anytime).
+ */
+export type BotSubscriber = Prisma.BotSubscriberModel

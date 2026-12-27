@@ -2,6 +2,15 @@ import { Markup } from 'telegraf';
 import { CHANNEL_MENTION } from './post-text.js';
 
 export const CHANNEL_URL = `https://t.me/${CHANNEL_MENTION.slice(1)}`;
+export const COMMUNITY_BOT_CTA = 'Join my TechVibe community bot';
+
+export const communityBotTag = (username?: string) =>
+  username ? `${COMMUNITY_BOT_CTA}: @${username}` : COMMUNITY_BOT_CTA;
+
+export const communityBotButton = (username?: string) =>
+  username
+    ? Markup.button.url(`🤖 ${COMMUNITY_BOT_CTA}`, `https://t.me/${username}`)
+    : undefined;
 
 /** The buttons under the text field. Telegram sends the label as a message. */
 export const MENU = {

@@ -11,7 +11,7 @@ import { AiService } from '../ai/ai.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { BotService, ChannelPost } from './bot.service.js';
 import { StatsService } from './stats.service.js';
-import { CHANNEL_URL } from './utils/menu-buttons.js';
+import { CHANNEL_URL, communityBotButton } from './utils/menu-buttons.js';
 import {
   buildSummaryPromptInput,
   eatSundayWeekKey,
@@ -277,10 +277,14 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
+      const botBtn = communityBotButton(ctx.botInfo?.username);
       const sent = (await this.bot.telegram.sendMessage(
         this.channelId,
         recap.html,
-        HTML,
+        {
+          ...HTML,
+          ...(botBtn ? Markup.inlineKeyboard([[botBtn]]) : {}),
+        },
       )) as unknown as ChannelPost;
 
       await this.database.weeklyRecap.update({

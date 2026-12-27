@@ -4,8 +4,9 @@ import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
+import { AlertsService } from './alerts.service.js';
 import type { InterviewQuestionInput } from './utils/interview-question.js';
-import { mainKeyboard } from './utils/menu-buttons.js';
+import { communityBotButton, mainKeyboard } from './utils/menu-buttons.js';
 import { escapeHtml } from './utils/post-text.js';
 import type { ResourceInput } from './utils/resources-format.js';
 import { formatChannelJobPost, JobInput } from './utils/jobs-format.js';
@@ -49,6 +50,7 @@ export class SubmissionsService {
     @InjectBot() private readonly bot: Telegraf,
     private readonly database: DatabaseService,
     private readonly expectations: ExpectationsService,
+    private readonly alerts: AlertsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
@@ -255,6 +257,7 @@ export class SubmissionsService {
             createdId: created.id,
             label: 'Resource',
             summary: resource.title,
+            createdResource: created,
             createdJob: undefined,
           };
         }
@@ -272,6 +275,7 @@ export class SubmissionsService {
             createdId: created.id,
             label: 'Interview question',
             summary: question.question,
+            createdResource: undefined,
             createdJob: undefined,
           };
         }
@@ -296,6 +300,7 @@ export class SubmissionsService {
             createdId: created.id,
             label: 'Job',
             summary: job.title,
+            createdResource: undefined,
             createdJob: created,
           };
         }
@@ -308,19 +313,24 @@ export class SubmissionsService {
         return;
       }
 
+      let channelMessageId: number | null = null;
       if (result.createdJob) {
         try {
-          const applyUrl = `https://t.me/${ctx.botInfo.username}?start=apply-${result.createdJob.id}`;
+          const username = ctx.botInfo?.username;
+          const applyUrl = `https://t.me/${username}?start=apply-${result.createdJob.id}`;
+          const botBtn = communityBotButton(username);
           const posted = await this.bot.telegram.sendMessage(
             this.channelId,
-            formatChannelJobPost(result.createdJob),
+            formatChannelJobPost(result.createdJob, username),
             {
               ...HTML,
               ...Markup.inlineKeyboard([
                 [Markup.button.url('📄 Apply Now', applyUrl)],
+                ...(botBtn ? [[botBtn]] : []),
               ]),
             },
           );
+          channelMessageId = posted.message_id;
           await this.database.job.update({
             where: { id: result.createdJob.id },
             data: { channelMessageId: posted.message_id },
@@ -340,6 +350,15 @@ export class SubmissionsService {
         `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
         { ...HTML, reply_markup: undefined },
       );
+
+      if (result.createdResource) {
+        await this.alerts.notifyNewResource(result.createdResource);
+      } else if (result.createdJob) {
+        await this.alerts.notifyNewJob({
+          ...result.createdJob,
+          channelMessageId,
+        });
+      }
     } catch (error) {
       this.logger.error(`Approve failed for #${id}: ${errorMessage(error)}`);
       await ctx.answerCbQuery('Failed to approve. Try again.');

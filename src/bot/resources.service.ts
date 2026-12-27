@@ -6,6 +6,7 @@ import { QuestionsService } from './questions.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
 import { BookmarksService } from './bookmarks.service.js';
+import { AlertsService } from './alerts.service.js';
 import {
   normalizeCategory,
   parseResourceInput,
@@ -40,6 +41,7 @@ export class ResourcesService {
     private readonly submissions: SubmissionsService,
     private readonly stats: StatsService,
     private readonly bookmarks: BookmarksService,
+    private readonly alerts: AlertsService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -184,6 +186,7 @@ export class ResourcesService {
       await ctx.reply(
         `✅ Saved resource #${created.id} under ${RESOURCE_CATEGORIES[parsed.data.category]}:\n${created.title}`,
       );
+      await this.alerts.notifyNewResource(created);
     } catch (error) {
       this.logger.error(`Save resource failed: ${errorMessage(error)}`);
       await ctx.reply(`🚨 Could not save resource: ${errorMessage(error)}`);

@@ -20,6 +20,7 @@ import { JobsService } from './jobs.service.js';
 import { InlineService } from './inline.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
+import { AlertsService } from './alerts.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
 import { PostsModule } from '../posts/posts.module.js';
@@ -49,6 +50,7 @@ import { AiModule } from '../ai/ai.module.js';
     InlineService,
     BookmarksService,
     RecapService,
+    AlertsService,
     BotUpdate,
   ],
 })

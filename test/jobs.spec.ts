@@ -78,17 +78,21 @@ describe('jobs format and validation', () => {
   });
 
   it('formats channel job post with escaping and footer', () => {
-    const html = formatChannelJobPost({
-      id: 1,
-      title: 'Backend <Dev>',
-      location: 'Addis / Remote',
-      compensation: '$1000',
-      details: 'Node & Postgres',
-      deadline: 'Jan 30',
-      status: 'open',
-    });
+    const html = formatChannelJobPost(
+      {
+        id: 1,
+        title: 'Backend <Dev>',
+        location: 'Addis / Remote',
+        compensation: '$1000',
+        details: 'Node & Postgres',
+        deadline: 'Jan 30',
+        status: 'open',
+      },
+      'techvibe_zbot',
+    );
     expect(html).toContain('Hiring: Backend &lt;Dev&gt;');
     expect(html).toContain('Node &amp; Postgres');
+    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
     expect(html).toContain('#TechVibe #jobs');
   });
 

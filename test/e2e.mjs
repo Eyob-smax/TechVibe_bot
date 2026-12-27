@@ -524,7 +524,12 @@ try {
         (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
       );
       assert.equal(posted.length, 1);
-      assert.equal(posted[0].text, draft.text);
+      assert.ok(posted[0].text.startsWith(draft.text));
+      assert.match(posted[0].text, /Join my TechVibe community bot: @tv_bot/);
+      assert.equal(
+        posted[0].reply_markup.inline_keyboard[0][0].url,
+        'https://t.me/tv_bot',
+      );
       assert.deepEqual(posted[0].entities, draft.entities);
     },
     'the Answer button works without using Reply': async () => {
@@ -986,7 +991,12 @@ try {
         (c) => c.chat_id === '@devwitheyob',
       );
       assert.equal(posted.length, 1);
-      assert.equal(posted[0].text, 'A & B');
+      assert.ok(posted[0].text.startsWith('A & B'));
+      assert.match(posted[0].text, /Join my TechVibe community bot: @tv_bot/);
+      assert.equal(
+        posted[0].reply_markup.inline_keyboard[0][0].url,
+        'https://t.me/tv_bot',
+      );
       assert.equal(posted[0].link_preview_options.is_disabled, true);
     },
     'the last 5 posts and the topics are real': async () => {
@@ -1316,9 +1326,14 @@ try {
           (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
         );
         assert.match(chPost.text, /Hiring: Backend Intern/);
+        assert.match(chPost.text, /Join my TechVibe community bot: @tv_bot/);
         assert.equal(
           chPost.reply_markup.inline_keyboard[0][0].url,
           'https://t.me/tv_bot?start=apply-1',
+        );
+        assert.equal(
+          chPost.reply_markup.inline_keyboard[1][0].url,
+          'https://t.me/tv_bot',
         );
 
         // 3. Non-subscriber opening ?start=apply-1 must join the channel first.
@@ -1761,6 +1776,14 @@ try {
           (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
         );
         assert.equal(channelPosts.length, 1);
+        assert.match(
+          channelPosts[0].text,
+          /Join my TechVibe community bot: @tv_bot/,
+        );
+        assert.equal(
+          channelPosts[0].reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/tv_bot',
+        );
 
         callback(ADMIN, postBtn.callback_data, previewMsg);
         const secondCalls = await settle();
@@ -1778,6 +1801,96 @@ try {
         assert.ok((await settle()).some((c) => c.method === 'deleteMessage'));
 
         geminiReply = null;
+      },
+    'bot users are alerted on new resources and jobs, with mute and auto-disable':
+      async () => {
+        // Ensure users 5 and 99 are known subscribers (and user 77 is blocked).
+        message('/saved', { from: 5 });
+        message('/saved', { from: 99 });
+        message('/saved', { from: 77 });
+        await settle();
+
+        // 1. Adding a resource notifies users 5, 99; blocked user 77 is auto-muted.
+        unreachable = 77;
+        message(
+          '/addresource links | Alert Test Resource | https://example.com/r',
+          { from: ADMIN },
+        );
+        const resAlerts = await settle();
+        unreachable = null;
+        const resAlert5 = resAlerts.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.ok(resAlert5);
+        assert.match(resAlert5.text, /New Resource Added/);
+        assert.match(resAlert5.text, /Alert Test Resource/);
+        assert.equal(
+          sql(
+            'SELECT "alertsEnabled" FROM "BotSubscriber" WHERE "userId" = 77',
+          ),
+          'f',
+        );
+
+        // 2. Posting a job on the channel alerts users with direct channel post URL.
+        message('/postjob Cloud Engineer | Remote | AWS & Docker', {
+          from: ADMIN,
+        });
+        const [jobPrev1] = await settle();
+        callback(
+          ADMIN,
+          jobPrev1.reply_markup.inline_keyboard[0][0].callback_data,
+          sent(jobPrev1),
+        );
+        const chJobAlerts = await settle();
+        const chAlert5 = chJobAlerts.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.ok(chAlert5);
+        assert.match(chAlert5.text, /New Job Posted on @devwitheyob/);
+        assert.equal(
+          chAlert5.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/devwitheyob/999',
+        );
+
+        // 3. Keeping a job in bot only alerts users with details + Check @devwitheyob button.
+        message('/postjob QA Engineer | Addis | Manual & automated tests', {
+          from: ADMIN,
+        });
+        const [jobPrev2] = await settle();
+        callback(
+          ADMIN,
+          jobPrev2.reply_markup.inline_keyboard[1][0].callback_data,
+          sent(jobPrev2),
+        );
+        const botJobAlerts = await settle();
+        const botAlert5 = botJobAlerts.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.ok(botAlert5);
+        assert.match(botAlert5.text, /Manual &amp; automated tests/);
+        assert.equal(
+          botAlert5.reply_markup.inline_keyboard[0][1].url,
+          'https://t.me/devwitheyob',
+        );
+
+        // 4. User 5 mutes alerts -> stops future alerts while user 99 still gets them.
+        callback(5, 'alert:mute', {
+          ...sent(botAlert5, 401),
+          reply_markup: botAlert5.reply_markup,
+        });
+        await settle();
+        message('/addresource books | Muted Check | https://example.com/b', {
+          from: ADMIN,
+        });
+        const afterMute = await settle();
+        assert.equal(
+          afterMute.some((c) => c.method === 'sendMessage' && c.chat_id === 5),
+          false,
+        );
+        assert.equal(
+          afterMute.some((c) => c.method === 'sendMessage' && c.chat_id === 99),
+          true,
+        );
       },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
