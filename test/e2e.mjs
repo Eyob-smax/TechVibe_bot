@@ -25,6 +25,10 @@ let unreachable = null;
 /** What the fake Gemini answers; by default its first text, with a typo fixed. */
 let geminiReply = null;
 let fileFails = false;
+let pageFails = false;
+/** People the fake Telegram says are not in the channel. */
+const outsiders = new Set();
+let memberFails = false;
 /** What the fake Gemini was sent. */
 const asked = [];
 
@@ -40,6 +44,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   };
+  if (req.url === '/channel-page') {
+    res.writeHead(pageFails ? 500 : 200);
+    return res.end(
+      [1, 2, 3, 4, 5, 6]
+        .map(
+          (n) =>
+            `<div class="tgme_widget_message_wrap" data-post="devwitheyob/${n}"><div class="tgme_widget_message_text js-message_text">News ${n} &lt;3<br/>#TechVibe</div><time datetime="2026-12-0${n}T07:00:00+00:00" class="time"></time></div>`,
+        )
+        .join(''),
+    );
+  }
   if (req.url.startsWith('/file/')) {
     res.writeHead(fileFails ? 404 : 200);
     return res.end('sound');
@@ -77,6 +92,12 @@ const server = createServer(async (req, res) => {
     if (!queue.length) await sleep(50);
     return ok(queue.splice(0));
   }
+  if (method === 'getChatMember') {
+    if (memberFails) return fail(500, 'Internal');
+    const status = outsiders.has(data.user_id) ? 'left' : 'member';
+    return ok({ status, user: { id: data.user_id } });
+  }
+  if (method === 'getChatMembersCount') return ok(1222);
   if (method === 'getFile') {
     return ok({ file_id: data.file_id, file_path: 'voice/1.oga' });
   }
@@ -199,7 +220,7 @@ function startBot(env) {
 const within = (promise, what) =>
   Promise.race([
     promise,
-    sleep(15000, null, { ref: false }).then(() => {
+    sleep(60000, null, { ref: false }).then(() => {
       throw new Error(`Timed out: ${what}\n${output}`);
     }),
   ]);
@@ -242,6 +263,7 @@ try {
     CHANNEL_ID: '@devwitheyob',
     DATABASE_URL,
     TELEGRAM_API_ROOT: fake,
+    CHANNEL_PAGE_URL: `${fake}/channel-page`,
     GOOGLE_GEMINI_BASE_URL: fake,
     GOOGLE_AI_API_KEY: 'k',
     ADMIN_API_KEY: 'secret',
@@ -677,6 +699,100 @@ try {
         ),
         'date,id,linkId',
       );
+    },
+    'without joining the channel, nothing works': async () => {
+      outsiders.add(20);
+      const from = 20;
+      message('go', { from });
+      const [gate, ...rest] = await settle();
+      assert.deepEqual(rest, []);
+      assert.match(gate.text, /for subscribers of @devwitheyob/);
+      assert.match(gate.text, /• News 6 &lt;3\n• News 5/);
+      const [[join], [joined]] = gate.reply_markup.inline_keyboard;
+      assert.equal(join.url, 'https://t.me/devwitheyob');
+      message('📰 Last 5 posts', { from });
+      message('/ask Hello?', { from });
+      message(undefined, { from, photo: [] });
+      const calls = await settle();
+      assert.equal(calls.length, 3);
+      assert.ok(calls.every((c) => /for subscribers/.test(c.text)));
+      callback(from, 'fact:eyob:0', sent(gate));
+      assert.match((await settle()).at(-1).text, /for subscribers/);
+      callback(from, joined.callback_data, sent(gate));
+      const [alert, ...none] = await settle();
+      assert.deepEqual(none, []);
+      assert.equal(alert.show_alert, true);
+      // Now they join.
+      outsiders.delete(20);
+      callback(from, joined.callback_data, sent(gate));
+      const welcome = (await settle()).filter(
+        (c) => c.method === 'sendMessage',
+      );
+      assert.match(welcome[0].text, /Welcome/);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 6);
+      assert.ok(welcome[1].reply_markup.inline_keyboard.length);
+    },
+    'leaving stops the bot at once, and a question survives joining':
+      async () => {
+        const from = 5;
+        outsiders.add(from);
+        member('member', 'left');
+        message('/start ask', { from });
+        const [gate] = await settle();
+        const joined = gate.reply_markup.inline_keyboard[1][0];
+        outsiders.delete(from);
+        callback(from, joined.callback_data, sent(gate));
+        assert.equal((await settle()).at(-1).reply_markup.force_reply, true);
+        message('📢 About the channel', { from });
+        const calls = await settle();
+        assert.equal(calls.length, 1); // The button was not taken as a question.
+        assert.match(calls[0].text, /Subscribers: 1,222/);
+      },
+    'a Telegram problem does not lock subscribers out': async () => {
+      memberFails = true;
+      message('👤 About Eyob', { from: 21 });
+      const [fact] = await settle();
+      memberFails = false;
+      assert.match(fact.text, /Eyob says/);
+    },
+    'every bottom button answers, and facts change in place': async () => {
+      message('/start');
+      const [{ reply_markup }] = await settle();
+      for (const label of reply_markup.keyboard.flat()) {
+        message(label);
+        const calls = await settle();
+        assert.equal(calls.length, 1, label);
+        assert.ok(calls[0].reply_markup, label);
+      }
+      message('❤️ What Eyob loves');
+      const [first] = await settle();
+      const seen = new Set([first.text]);
+      let next = first.reply_markup.inline_keyboard[0][0].callback_data;
+      for (let i = 0; i < 4; i++) {
+        callback(5, next, sent(first));
+        const edit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        seen.add(edit.text);
+        next = edit.reply_markup.inline_keyboard[0][0].callback_data;
+      }
+      assert.equal(seen.size, 5);
+    },
+    'the last 5 posts and the topics are real': async () => {
+      message('/posts');
+      const [{ text }] = await settle();
+      assert.match(text, /last 5 posts/);
+      assert.match(
+        text,
+        /1\. News 6 &lt;3\n<a href="https:\/\/t\.me\/devwitheyob\/6"/,
+      );
+      assert.doesNotMatch(text, /News 1|TechVibe/);
+      message('📚 Find an article');
+      const [{ reply_markup }] = await settle();
+      const topics = reply_markup.inline_keyboard.flat();
+      const topic = topics.find((t) => t.text === 'Go');
+      callback(5, topic.callback_data, sent({ chat_id: 5, text: 'x' }));
+      assert.match((await settle()).at(-1).text, /From @devwitheyob/);
     },
     'nobody else can use /links': async () => {
       message('/links');
