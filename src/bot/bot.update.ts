@@ -30,6 +30,7 @@ import { JoinLinksService } from './join-links.service.js';
 import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import { ReferralsService } from './referrals.service.js';
+import { SubmissionsService } from './submissions.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
@@ -45,9 +46,10 @@ const ADMIN_COMMANDS = [
   { command: 'delresource', description: 'Delete a resource by id' },
   { command: 'addquestion', description: 'Add an interview question' },
   { command: 'delquestion', description: 'Delete an interview question by id' },
+  { command: 'pending', description: 'Review pending user submissions' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -82,6 +84,7 @@ export class BotUpdate {
     private readonly resources: ResourcesService,
     private readonly interviewQuestions: InterviewQuestionsService,
     private readonly referrals: ReferralsService,
+    private readonly submissions: SubmissionsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -127,6 +130,7 @@ export class BotUpdate {
     if (await this.portfolio.handleButton(ctx)) return;
     if (await this.resources.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
+    if (await this.submissions.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
@@ -184,10 +188,6 @@ export class BotUpdate {
   @Command('addresource')
   async onAddResource(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.resources.handleAddCommand(
       ctx,
@@ -212,15 +212,21 @@ export class BotUpdate {
   @Command('addquestion')
   async onAddQuestion(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.interviewQuestions.handleAddCommand(
       ctx,
       text.replace(/^\/addquestion(?:@\w+)?/i, '').trim(),
     );
+  }
+
+  @Command('pending')
+  async onPending(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    await this.submissions.handlePendingCommand(ctx);
   }
 
   @Command('delquestion')

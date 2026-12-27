@@ -3,6 +3,7 @@ import { Context } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
+import { SubmissionsService } from './submissions.service.js';
 import {
   normalizeCategory,
   parseResourceInput,
@@ -20,6 +21,9 @@ const HTML = {
 const ADD_PROMPT =
   'Send the resource in this format:\n\ncategory | title | url (optional) | note (optional)\n\nCategories: books, videos, links, interview\n\nExample:\nbooks | Designing Data-Intensive Applications | https://dataintensive.net | Best backend book';
 
+const REVIEW_NOTE =
+  '\n\nSubmissions go to Eyob for verification before appearing in Resources.';
+
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -31,6 +35,7 @@ export class ResourcesService {
     private readonly database: DatabaseService,
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -49,6 +54,10 @@ export class ResourcesService {
     await ctx.answerCbQuery();
 
     if (data === 'res:here') return true;
+    if (data === 'res:add') {
+      await this.handleAddCommand(ctx, '');
+      return true;
+    }
 
     const isAdmin = this.questions.isAdmin(ctx);
     if (data === 'res:home') {
@@ -81,7 +90,10 @@ export class ResourcesService {
   async handleAddCommand(ctx: Context, args: string) {
     if (!args) {
       this.expectations.set(ctx, { kind: 'resource' });
-      await ctx.reply(ADD_PROMPT, {
+      const prompt = this.questions.isAdmin(ctx)
+        ? ADD_PROMPT
+        : `${ADD_PROMPT}${REVIEW_NOTE}`;
+      await ctx.reply(prompt, {
         link_preview_options: { is_disabled: true },
         reply_markup: {
           force_reply: true,
@@ -126,6 +138,10 @@ export class ResourcesService {
     const parsed = parseResourceInput(raw);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
+      return;
+    }
+    if (!this.questions.isAdmin(ctx)) {
+      await this.submissions.submitResource(ctx, parsed.data);
       return;
     }
     try {

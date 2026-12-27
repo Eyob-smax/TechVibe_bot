@@ -14,6 +14,7 @@ import { QuestionsService } from './questions.service.js';
 import { ResourcesService } from './resources.service.js';
 import { ReferralsService } from './referrals.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
+import { SubmissionsService } from './submissions.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
 import { PostsModule } from '../posts/posts.module.js';
@@ -37,6 +38,7 @@ import { AiModule } from '../ai/ai.module.js';
     ResourcesService,
     ReferralsService,
     InterviewQuestionsService,
+    SubmissionsService,
     BotUpdate,
   ],
 })
