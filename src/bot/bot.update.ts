@@ -27,6 +27,9 @@ import { SubscriptionService } from './subscription.service.js';
 import { MENU, MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
 import { BIO, DESCRIPTION } from './utils/profile.js';
 import { JoinLinksService } from './join-links.service.js';
+import { ResourcesService } from './resources.service.js';
+import { InterviewQuestionsService } from './interview-questions.service.js';
+import { ReferralsService } from './referrals.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
@@ -38,9 +41,13 @@ const COMMANDS = [
 const ADMIN_COMMANDS = [
   ...COMMANDS,
   { command: 'links', description: 'Join links, and who they brought' },
+  { command: 'addresource', description: 'Add a resource' },
+  { command: 'delresource', description: 'Delete a resource by id' },
+  { command: 'addquestion', description: 'Add an interview question' },
+  { command: 'delquestion', description: 'Delete an interview question by id' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -72,6 +79,9 @@ export class BotUpdate {
     private readonly menu: MenuService,
     private readonly portfolio: PortfolioService,
     private readonly subscription: SubscriptionService,
+    private readonly resources: ResourcesService,
+    private readonly interviewQuestions: InterviewQuestionsService,
+    private readonly referrals: ReferralsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -115,6 +125,8 @@ export class BotUpdate {
     if (await this.questions.handleButton(ctx)) return;
     if (await this.voicePosts.handleButton(ctx)) return;
     if (await this.portfolio.handleButton(ctx)) return;
+    if (await this.resources.handleButton(ctx)) return;
+    if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
@@ -124,6 +136,7 @@ export class BotUpdate {
   async onChatMember(@Ctx() ctx: Context) {
     this.subscription.onChatMember(ctx);
     await this.joinLinks.onChatMember(ctx);
+    await this.referrals.onChatMember(ctx);
   }
 
   @Start()
@@ -156,6 +169,72 @@ export class BotUpdate {
   @Command('posts')
   async onPosts(@Ctx() ctx: Context) {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.posts);
+  }
+
+  @Command('resources')
+  async onResources(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.resources);
+  }
+
+  @Command('questions')
+  async onQuestions(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.questions);
+  }
+
+  @Command('addresource')
+  async onAddResource(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.resources.handleAddCommand(
+      ctx,
+      text.replace(/^\/addresource(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('delresource')
+  async onDelResource(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.resources.handleDeleteCommand(
+      ctx,
+      text.replace(/^\/delresource(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('addquestion')
+  async onAddQuestion(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.interviewQuestions.handleAddCommand(
+      ctx,
+      text.replace(/^\/addquestion(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('delquestion')
+  async onDelQuestion(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.interviewQuestions.handleDeleteCommand(
+      ctx,
+      text.replace(/^\/delquestion(?:@\w+)?/i, '').trim(),
+    );
   }
 
   @Hears(MENU_LABELS)
@@ -230,6 +309,8 @@ export class BotUpdate {
 
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
+    if (await this.resources.handleExpected(ctx)) return;
+    if (await this.interviewQuestions.handleExpected(ctx)) return;
 
     const found = await this.sendArticles(ctx, topic);
 
@@ -268,6 +349,7 @@ export class BotUpdate {
     if (await this.questions.handleReply(ctx)) return;
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
+    if (await this.interviewQuestions.handlePoll(ctx)) return;
     await this.voicePosts.handleVoice(ctx);
   }
 
