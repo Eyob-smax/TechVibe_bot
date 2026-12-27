@@ -268,7 +268,12 @@ export class BotUpdate {
           : 'I found no article or news about that. Try one topic, like Redis, or send /ask to ask Eyob.',
       );
     }
-    for (const item of news) await ctx.replyWithHTML(item);
+    for (const item of news) {
+      await ctx.replyWithHTML(item, {
+        link_preview_options: { is_disabled: true },
+        ...(this.questions.isAdmin(ctx) && this.drafts.postButton()),
+      });
+    }
   }
 
   /** Photos, voice notes and so on: something the bot asked for, or a new post. */
