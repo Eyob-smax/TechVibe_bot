@@ -4,6 +4,8 @@ import { BotController } from './bot.controller.js';
 import { JoinLinksService } from './join-links.service.js';
 import { DraftsService } from './drafts.service.js';
 import { ExpectationsService } from './expectations.service.js';
+import { VoiceService } from './voice.service.js';
+import { VoicePostsService } from './voice-posts.service.js';
 import { QuestionsService } from './questions.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
@@ -17,6 +19,8 @@ import { AiModule } from '../ai/ai.module.js';
     BotService,
     ExpectationsService,
     DraftsService,
+    VoiceService,
+    VoicePostsService,
     QuestionsService,
     JoinLinksService,
     BotUpdate,
