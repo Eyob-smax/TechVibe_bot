@@ -1919,13 +1919,10 @@ try {
         );
         assert.ok(chTease);
         assert.match(chTease.text, /New Job on the Bot — Go Check It Out!/);
+        assert.equal(chTease.reply_markup.inline_keyboard.length, 1);
         assert.equal(
           chTease.reply_markup.inline_keyboard[0][0].url,
           `https://t.me/tv_bot?start=apply-${qaId}`,
-        );
-        assert.equal(
-          chTease.reply_markup.inline_keyboard[1][0].url,
-          'https://t.me/tv_bot',
         );
 
         // Admin creates a bot-only job, then posts the FULL job to the channel later.

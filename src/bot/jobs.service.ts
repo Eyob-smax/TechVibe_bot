@@ -626,7 +626,6 @@ export class JobsService {
       const wasDraft = job.status === 'draft';
       const username = ctx.botInfo.username;
       const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
-      const botBtn = communityBotButton(username);
 
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
@@ -635,7 +634,6 @@ export class JobsService {
           ...HTML,
           ...Markup.inlineKeyboard([
             [url('📄 Check Job & Apply on Bot', applyUrl)],
-            ...(botBtn ? [[botBtn]] : []),
           ]),
         },
       );
