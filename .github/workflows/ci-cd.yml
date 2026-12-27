@@ -47,6 +47,8 @@ jobs:
       group: deploy-bot
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
+
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -58,16 +60,23 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Build and restart container
+      - name: Sync files and restart container
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
         run: |
+          rsync -az --delete \
+            --exclude '.env' \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'node_modules' \
+            --exclude 'dist' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
+            ./ "${USER}@${HOST}:~/techvibe-bot/"
+
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "${USER}@${HOST}" <<'EOF'
             set -euo pipefail
             cd ~/techvibe-bot
-            git fetch origin bot
-            git checkout -B bot origin/bot
             docker compose build
             docker compose up -d
             sleep 5
