@@ -6,6 +6,8 @@ import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { StatsService } from './stats.service.js';
+import { BookmarksService } from './bookmarks.service.js';
+import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
 import {
   ApplicationRecord,
   formatApplicantDecision,
@@ -57,6 +59,7 @@ export class JobsService {
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
     private readonly stats: StatsService,
+    private readonly bookmarks: BookmarksService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
@@ -552,7 +555,7 @@ export class JobsService {
 
     const isAdmin = this.questions.isAdmin(ctx);
     const userId = ctx.from?.id ?? 0;
-    const [applicantCount, userApplication] = await Promise.all([
+    const [applicantCount, userApplication, isSaved] = await Promise.all([
       isAdmin
         ? this.database.jobApplication.count({ where: { jobId: job.id } })
         : Promise.resolve(0),
@@ -567,6 +570,7 @@ export class JobsService {
             select: { status: true, adminComment: true },
           })
         : Promise.resolve(null),
+      this.bookmarks.isSaved(userId, 'job', job.id),
     ]);
 
     const text = formatJobCard(job, {
@@ -581,6 +585,12 @@ export class JobsService {
       ...(isAdmin && job.status === 'open'
         ? [[callback('🔒 Close job', `job:close:${job.id}`)]]
         : []),
+      [
+        callback(
+          bookmarkButtonLabel('job', job.title, isSaved),
+          `bm:toggle:job:${job.id}`,
+        ),
+      ],
       [callback('⬅️ All jobs', 'job:home')],
     ];
 
@@ -843,7 +853,12 @@ export class JobsService {
           'No open positions right now. Watch the channel for new openings!',
           ...(isAdmin ? ['', '<i>Admin: /postjob to add an opening</i>'] : []),
         ].join('\n'),
-        buttons: [[url('📢 Open the channel', CHANNEL_URL)]],
+        buttons: [
+          [
+            callback('🔖 My Saved', 'bm:list'),
+            url('📢 Open the channel', CHANNEL_URL),
+          ],
+        ],
       };
     }
     return {
@@ -859,7 +874,10 @@ export class JobsService {
         ...jobs.map((job) => [
           callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
         ]),
-        [url('📢 Open the channel', CHANNEL_URL)],
+        [
+          callback('🔖 My Saved', 'bm:list'),
+          url('📢 Open the channel', CHANNEL_URL),
+        ],
       ],
     };
   }

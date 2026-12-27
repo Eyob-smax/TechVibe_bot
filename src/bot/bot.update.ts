@@ -34,6 +34,8 @@ import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
 import { JobsService } from './jobs.service.js';
 import { InlineService } from './inline.service.js';
+import { BookmarksService } from './bookmarks.service.js';
+import { articleBookmarkButtons } from './utils/bookmarks-format.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
@@ -96,6 +98,7 @@ export class BotUpdate {
     private readonly stats: StatsService,
     private readonly jobs: JobsService,
     private readonly inline: InlineService,
+    private readonly bookmarks: BookmarksService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -151,6 +154,7 @@ export class BotUpdate {
     if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.submissions.handleButton(ctx)) return;
     if (await this.jobs.handleButton(ctx)) return;
+    if (await this.bookmarks.handleButton(ctx)) return;
     if (await this.stats.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
@@ -214,6 +218,13 @@ export class BotUpdate {
   @Command('jobs')
   async onJobs(@Ctx() ctx: Context) {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.jobs);
+  }
+
+  @Command('saved')
+  async onSaved(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    this.stats.trackFrom(ctx, 'feature', 'saved');
+    await this.bookmarks.sendSaved(ctx);
   }
 
   @Command('postjob')
@@ -351,7 +362,7 @@ export class BotUpdate {
   async onHelp(@Ctx() ctx: Context) {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
-      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/about tells you what else I do, and /rules how I handle channel posts.`,
       isPrivate(ctx) ? mainKeyboard() : undefined,
     );
   }
@@ -474,9 +485,23 @@ export class BotUpdate {
       return false;
     }
     if (articles.length === 0) return false;
+    const ids = articles
+      .map((a) => a.id)
+      .filter((id): id is number => id !== undefined);
+    const savedIds = await this.bookmarks.savedIds(
+      ctx.from?.id ?? 0,
+      'post',
+      ids,
+    );
+    const buttons = articleBookmarkButtons(articles, savedIds);
     await ctx.replyWithHTML(
       `📚 From ${CHANNEL_MENTION}:\n\n${articles.map(articleLine).join('\n')}`,
-      { link_preview_options: { is_disabled: true } },
+      {
+        link_preview_options: { is_disabled: true },
+        ...(buttons.length > 0
+          ? { reply_markup: { inline_keyboard: buttons } }
+          : {}),
+      },
     );
     return true;
   }

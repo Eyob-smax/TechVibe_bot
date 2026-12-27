@@ -165,3 +165,15 @@ model JobApplication {
   @@unique([jobId, applicantId])
   @@index([jobId, status])
 }
+
+/// A subscriber's saved article, resource, or job for their personal reading list.
+model Bookmark {
+  id        Int      @id @default(autoincrement())
+  userId    BigInt
+  kind      String
+  itemId    Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, itemId])
+  @@index([userId, createdAt])
+}

@@ -1455,6 +1455,152 @@ try {
         assert.equal(none.method, 'answerInlineQuery');
         assert.deepEqual(none.results, []);
       },
+    'personal bookmarks save, toggle, isolate users, and skip deleted items':
+      async () => {
+        // 1. Empty /saved state for user 5.
+        message('/saved', { from: 5 });
+        const [empty] = await settle();
+        assert.match(empty.text, /Nothing saved yet!/);
+        assert.ok(
+          empty.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === 'res:home'),
+        );
+
+        // 2. Search an article and toggle save -> unsave -> save.
+        message('what about go', { from: 5 });
+        const [articleMsg] = await settle();
+        const postBtn = articleMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('bm:toggle:post:'));
+        assert.ok(postBtn);
+        const articleCbMsg = {
+          ...sent(articleMsg, 201),
+          reply_markup: articleMsg.reply_markup,
+        };
+        callback(5, postBtn.callback_data, articleCbMsg);
+        const savePostCalls = await settle();
+        const savedEdit = savePostCalls.find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(savedEdit);
+        assert.match(savedEdit.reply_markup.inline_keyboard[0][0].text, /^✅ /);
+
+        // Unsave flips back to 🔖.
+        const savedStateMsg = {
+          ...articleCbMsg,
+          reply_markup: savedEdit.reply_markup,
+        };
+        callback(5, postBtn.callback_data, savedStateMsg);
+        const unsavedEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.match(
+          unsavedEdit.reply_markup.inline_keyboard[0][0].text,
+          /^🔖 /,
+        );
+
+        // Save again so it appears in /saved.
+        callback(5, postBtn.callback_data, {
+          ...articleCbMsg,
+          reply_markup: unsavedEdit.reply_markup,
+        });
+        await settle();
+
+        // 3. Save a resource (DDIA in books) from category view.
+        message('Resources', { from: 5 });
+        const [resHome] = await settle();
+        callback(5, 'res:cat:books:0', sent(resHome, 202));
+        const resCatMsg = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        const resBtn = resCatMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('bm:toggle:resource:'));
+        assert.ok(resBtn);
+        callback(5, resBtn.callback_data, {
+          ...sent(resCatMsg, 202),
+          reply_markup: resCatMsg.reply_markup,
+        });
+        const resEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(resEdit);
+        assert.ok(
+          resEdit.reply_markup.inline_keyboard
+            .flat()
+            .some(
+              (b) =>
+                b.callback_data === resBtn.callback_data &&
+                b.text.startsWith('✅ '),
+            ),
+        );
+
+        // 4. Save a job from its card (/start apply-1).
+        message('/start apply-1', { from: 5 });
+        const [jobMsg] = await settle();
+        const jobBtn = jobMsg.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data === 'bm:toggle:job:1');
+        assert.ok(jobBtn);
+        assert.equal(jobBtn.text, '🔖 Save job');
+        callback(5, 'bm:toggle:job:1', {
+          ...sent(jobMsg, 203),
+          reply_markup: jobMsg.reply_markup,
+        });
+        const jobEdit = (await settle()).find(
+          (c) => c.method === 'editMessageReplyMarkup',
+        );
+        assert.ok(
+          jobEdit.reply_markup.inline_keyboard
+            .flat()
+            .some(
+              (b) =>
+                b.callback_data === 'bm:toggle:job:1' &&
+                b.text === '✅ Saved job',
+            ),
+        );
+
+        // 5. User 5 sees all 3 saved items; User 99 sees an empty list.
+        message('/saved', { from: 5 });
+        const [savedList] = await settle();
+        assert.match(savedList.text, /Your Saved List<\/b> \(3\)/);
+        assert.match(savedList.text, /Read that/);
+        assert.match(savedList.text, /DDIA/);
+        assert.match(savedList.text, /Closed/);
+
+        message('/saved', { from: 99 });
+        const [otherList] = await settle();
+        assert.match(otherList.text, /Nothing saved yet!/);
+
+        // 6. User 99 cannot delete User 5's bookmark; User 5 can.
+        const removeJobBtn = savedList.reply_markup.inline_keyboard
+          .flat()
+          .find(
+            (b) =>
+              b.text === '🗑️ Remove' && b.callback_data.startsWith('bm:del:'),
+          );
+        assert.ok(removeJobBtn);
+        callback(99, removeJobBtn.callback_data, sent(otherList, 204));
+        await settle();
+        assert.equal(sql('SELECT count(*) FROM "Bookmark"'), '3');
+
+        callback(5, removeJobBtn.callback_data, sent(savedList, 205));
+        const afterRemove = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(afterRemove.text, /Your Saved List<\/b> \(2\)/);
+        assert.doesNotMatch(afterRemove.text, /Closed/);
+
+        // 7. Deleting the underlying resource does not break /saved.
+        const savedResId = Number(resBtn.callback_data.split(':').pop());
+        sql(`DELETE FROM "Resource" WHERE id = ${savedResId}`);
+        message('/saved', { from: 5 });
+        const [afterDbDelete] = await settle();
+        assert.match(afterDbDelete.text, /Your Saved List<\/b> \(1\)/);
+        assert.match(afterDbDelete.text, /Read that/);
+        assert.doesNotMatch(afterDbDelete.text, /DDIA/);
+      },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });

@@ -89,3 +89,8 @@ export type Job = Prisma.JobModel
  * One subscriber's CV application for a Job.
  */
 export type JobApplication = Prisma.JobApplicationModel
+/**
+ * Model Bookmark
+ * A subscriber's saved article, resource, or job for their personal reading list.
+ */
+export type Bookmark = Prisma.BookmarkModel

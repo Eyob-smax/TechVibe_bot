@@ -58,6 +58,8 @@ const FEATURE_LABELS: Record<string, string> = {
   articles: 'Find an Article',
   article_search: 'Article searches',
   inline: 'Inline searches',
+  saved: 'Saved list (/saved)',
+  bookmark_save: 'Bookmarks saved',
   ask: 'Ask Eyob button',
 };
 

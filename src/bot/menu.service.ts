@@ -8,6 +8,7 @@ import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import { StatsService } from './stats.service.js';
 import { JobsService } from './jobs.service.js';
+import { BookmarksService } from './bookmarks.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -40,6 +41,7 @@ export class MenuService {
     private readonly interviewQuestions: InterviewQuestionsService,
     private readonly stats: StatsService,
     private readonly jobs: JobsService,
+    private readonly bookmarks: BookmarksService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -62,6 +64,7 @@ export class MenuService {
     else if (payload === 'questions')
       await this.interviewQuestions.sendHome(ctx);
     else if (payload === 'jobs') await this.jobs.sendHome(ctx);
+    else if (payload === 'saved') await this.bookmarks.sendSaved(ctx);
     else if (payload && /^apply-\d+$/.test(payload)) {
       await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
     } else return false;
@@ -152,12 +155,15 @@ export class MenuService {
   }
 
   private async sendTopics(ctx: Context) {
+    const rows = TOPICS.map((topic) =>
+      button.callback(topic, `topic:${topic}`),
+    ).flatMap((_, i, arr) => (i % 2 ? [] : [arr.slice(i, i + 2)]));
     await ctx.reply(
       '📚 Pick a topic, or type your own.',
-      Markup.inlineKeyboard(
-        TOPICS.map((topic) => button.callback(topic, `topic:${topic}`)),
-        { columns: 2 },
-      ),
+      Markup.inlineKeyboard([
+        ...rows,
+        [button.callback('🔖 My Saved', 'bm:list')],
+      ]),
     );
   }
 

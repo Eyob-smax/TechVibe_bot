@@ -43,7 +43,8 @@ export class PostsService {
       include: WITH_TAGS,
     });
     return searchArticles(
-      posts.map(({ post, post_link, date, PostTag }) => ({
+      posts.map(({ id, post, post_link, date, PostTag }) => ({
+        id,
         post,
         post_link,
         date,

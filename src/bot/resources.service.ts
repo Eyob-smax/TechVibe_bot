@@ -5,6 +5,7 @@ import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
+import { BookmarksService } from './bookmarks.service.js';
 import {
   normalizeCategory,
   parseResourceInput,
@@ -38,6 +39,7 @@ export class ResourcesService {
     private readonly questions: QuestionsService,
     private readonly submissions: SubmissionsService,
     private readonly stats: StatsService,
+    private readonly bookmarks: BookmarksService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -82,7 +84,18 @@ export class ResourcesService {
       where: { category },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    const screen = resourceCategoryScreen(category, items, page, isAdmin);
+    const savedIds = await this.bookmarks.savedIds(
+      ctx.from?.id ?? 0,
+      'resource',
+      items.map((item) => item.id),
+    );
+    const screen = resourceCategoryScreen(
+      category,
+      items,
+      page,
+      isAdmin,
+      savedIds,
+    );
     await ctx.editMessageText(screen.text, {
       ...HTML,
       reply_markup: { inline_keyboard: screen.buttons },
