@@ -179,21 +179,25 @@ const message = (text, { from = 5, ...extra } = {}) =>
       text,
       ...(text?.startsWith('/') && {
         entities: [
-          { type: 'bot_command', offset: 0, length: text.split(' ')[0].length },
+          {
+            type: 'bot_command',
+            offset: 0,
+            length: text.split(/\s/)[0].length,
+          },
         ],
       }),
       ...extra,
     },
   });
-const member = (from, to, url, chat = CHANNEL) =>
+const member = (from, to, url, chat = CHANNEL, userId = 5) =>
   queue.push({
     update_id: updateId++,
     chat_member: {
       chat,
-      from: { id: 5, first_name: 'Abebe' },
+      from: { id: userId, first_name: 'Abebe' },
       date: Math.floor(Date.now() / 1000),
-      old_chat_member: { status: from, user: { id: 5 } },
-      new_chat_member: { status: to, user: { id: 5 } },
+      old_chat_member: { status: from, user: { id: userId } },
+      new_chat_member: { status: to, user: { id: userId } },
       ...(url && { invite_link: { invite_link: url } }),
     },
   });
@@ -772,7 +776,7 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 5);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 7);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -932,6 +936,114 @@ try {
       assert.equal(calls.length, 2);
       assert.ok(calls.every((c) => /do not know that command/.test(c.text)));
     },
+    'resources can be added, browsed and deleted': async () => {
+      message('/addresource books | DDIA | https://dataintensive.net');
+      message('/delresource 1');
+      assert.ok(
+        (await settle()).every((c) => /do not know that command/.test(c.text)),
+      );
+      message(
+        '/addresource books | DDIA | https://dataintensive.net | Best backend book',
+        { from: ADMIN },
+      );
+      assert.match((await settle())[0].text, /Saved resource #1/);
+      message('/addresource', { from: ADMIN });
+      assert.match((await settle())[0].text, /category \| title/);
+      message('videos | Event Loop | https://youtu.be/abc', { from: ADMIN });
+      assert.match((await settle())[0].text, /Saved resource #2/);
+      message('Resources');
+      const [home] = await settle();
+      assert.match(home.text, /2 curated resources/);
+      callback(5, 'res:cat:books:0', sent(home));
+      const books = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.match(books.text, /https:\/\/dataintensive\.net/);
+      assert.match(books.text, /Best backend book/);
+      assert.doesNotMatch(books.text, /\[#1\]/);
+      message('/delresource 2', { from: ADMIN });
+      assert.match((await settle())[0].text, /Deleted resource #2/);
+    },
+    'interview questions unlock after inviting 2 distinct friends':
+      async () => {
+        message('/addquestion Q?\n- A *\n- B');
+        message('/delquestion 1');
+        assert.ok(
+          (await settle()).every((c) =>
+            /do not know that command/.test(c.text),
+          ),
+        );
+        for (let i = 1; i <= 4; i++) {
+          message(
+            `/addquestion Question ${i}?\n- Wrong\n- Right ${i} *\n> Because ${i}`,
+            { from: ADMIN },
+          );
+          assert.match((await settle())[0].text, new RegExp(`#${i}`));
+        }
+        // 5th question added by sending a native Telegram Quiz Poll directly.
+        message(undefined, {
+          from: ADMIN,
+          poll: {
+            type: 'quiz',
+            question: 'Question 5?',
+            options: [{ text: 'No' }, { text: 'Yes' }],
+            correct_option_id: 1,
+            explanation: 'Because 5',
+          },
+        });
+        assert.match((await settle())[0].text, /#5 \(5 total\)/);
+        // Follower sees 3 free + lock for the remaining 2.
+        message('Interview Questions');
+        const [home] = await settle();
+        assert.match(home.text, /first <b>3<\/b> for free/);
+        assert.match(home.text, /0\/2 joined/);
+        for (let idx = 0; idx < 3; idx++) {
+          callback(5, `iq:q:${idx}`, sent(home));
+          const poll = (await settle()).find((c) => c.method === 'sendPoll');
+          assert.equal(poll.type, 'quiz');
+          assert.equal(poll.question, `Question ${idx + 1}?`);
+          assert.equal(poll.correct_option_id, 1);
+          assert.equal(poll.explanation, `Because ${idx + 1}`);
+          const btn = poll.reply_markup.inline_keyboard[0][0].callback_data;
+          assert.equal(btn, idx < 2 ? `iq:q:${idx + 1}` : 'iq:lock');
+        }
+        // Direct access to question 4 while locked shows the invite link, not the poll.
+        callback(5, 'iq:q:3', sent(home));
+        const lockedCalls = await settle();
+        assert.equal(
+          lockedCalls.some((c) => c.method === 'sendPoll'),
+          false,
+        );
+        const lockMsg = lockedCalls.find((c) => c.method === 'sendMessage');
+        assert.match(lockMsg.text, /https:\/\/t\.me\/\+ref-5/);
+        assert.match(lockMsg.text, /0\/2/);
+        // Self-invite does not count.
+        const refUrl = 'https://t.me/+ref-5';
+        member('left', 'member', refUrl, CHANNEL, 5);
+        await settle();
+        callback(5, 'iq:check', sent(lockMsg));
+        assert.match((await settle())[0].text, /Still 0\/2/);
+        // Friend A joins -> 1/2. Leaving and rejoining stays 1/2.
+        member('left', 'member', refUrl, CHANNEL, 101);
+        member('member', 'left', undefined, CHANNEL, 101);
+        member('left', 'member', refUrl, CHANNEL, 101);
+        assert.deepEqual(await settle(), []);
+        callback(5, 'iq:check', sent(lockMsg));
+        assert.match((await settle())[0].text, /Still 1\/2/);
+        // Friend B joins -> 2/2 and automatic unlock DM to user 5.
+        member('left', 'member', refUrl, CHANNEL, 102);
+        const unlockDm = (await settle()).find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.match(unlockDm?.text ?? '', /unlocked/i);
+        // Question 4 is now accessible.
+        callback(5, 'iq:q:3', sent(home));
+        const q4 = (await settle()).find((c) => c.method === 'sendPoll');
+        assert.equal(q4.question, 'Question 4?');
+        // Admin can always delete a question.
+        message('/delquestion 5', { from: ADMIN });
+        assert.match((await settle())[0].text, /Deleted interview question #5/);
+      },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });
