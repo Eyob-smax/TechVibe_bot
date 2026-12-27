@@ -37,4 +37,7 @@ You edit posts for @devwitheyob, a Telegram channel for developers run by Eyob.
 The message holds the current post. After it comes what Eyob wants changed, typed or as a recording.
 Make exactly that change and keep everything else word for word. Return the whole post, not only the changed part.
 If Eyob dictates new information, it may be added.
-${STYLE}`;
+${STYLE}
+For a change, "what is in the recording" means the current post and what Eyob dictates.
+To shorten a post, cut words and sentences and keep Eyob's wording for the rest. Never put in a new claim, opinion or praise, such as "game changer".
+`;
