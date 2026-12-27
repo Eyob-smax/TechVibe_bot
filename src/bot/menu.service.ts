@@ -1,0 +1,184 @@
+import { Injectable } from '@nestjs/common';
+import { Context, Markup } from 'telegraf';
+import { ChannelInfoService } from './channel-info.service.js';
+import { ExpectationsService } from './expectations.service.js';
+import { QuestionsService } from './questions.service.js';
+import { FactKind, FACTS } from './utils/facts.js';
+import {
+  CHANNEL_URL,
+  mainKeyboard,
+  MENU,
+  shareUrl,
+  TOPICS,
+} from './utils/menu-buttons.js';
+import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
+
+const PORTFOLIO_URL = 'https://eyobsimachew.vercel.app';
+const NO_PREVIEW = { link_preview_options: { is_disabled: true } };
+const TITLES: Record<FactKind, string> = {
+  eyob: '👤 <b>Eyob says</b>',
+  love: '❤️ <b>What Eyob loves</b>',
+  channel: '📢 <b>About the channel</b>',
+};
+
+const { button } = Markup;
+
+/** The buttons under the text field, and the screens they open. */
+@Injectable()
+export class MenuService {
+  constructor(
+    private readonly channel: ChannelInfoService,
+    private readonly questions: QuestionsService,
+    private readonly expectations: ExpectationsService,
+  ) {}
+
+  async welcome(ctx: Context) {
+    // Telegram sends a name as typed, and this message is plain text.
+    const name = ctx.from?.first_name;
+    await ctx.reply(
+      `👋 Welcome${name ? `, ${name}` : ''}!\n\nI am the bot of ${CHANNEL_MENTION}. Use the buttons below to meet Eyob, read the last posts, find an article, or ask a question without your name.\n\nYou can also just type a topic, like Redis.`,
+      mainKeyboard(),
+    );
+    await this.sendFact(ctx, 'channel', 0);
+  }
+
+  /** Opens the screen of a button under the text field. */
+  async open(ctx: Context, label: string) {
+    // Pressing a button means the last thing asked for is no longer coming.
+    this.expectations.clear(ctx);
+    switch (label) {
+      case MENU.posts:
+        return this.sendPosts(ctx);
+      case MENU.articles:
+        return this.sendTopics(ctx);
+      case MENU.eyob:
+        return this.sendFact(ctx, 'eyob');
+      case MENU.love:
+        return this.sendFact(ctx, 'love');
+      case MENU.channel:
+        return this.sendChannel(ctx);
+      case MENU.ask:
+        return this.questions.prompt(ctx);
+    }
+  }
+
+  /** Returns whether the pressed button belongs to the menu. */
+  async handleButton(ctx: Context): Promise<boolean> {
+    const query = ctx.callbackQuery;
+    const data = query && 'data' in query ? query.data : '';
+    const fact = /^fact:(eyob|love|channel):(\d+)$/.exec(data);
+    if (fact) {
+      await ctx.answerCbQuery();
+      const screen = this.factScreen(fact[1] as FactKind, Number(fact[2]));
+      await ctx.editMessageText(screen.text, screen.extra);
+      return true;
+    }
+    if (data === 'menu:posts') {
+      await ctx.answerCbQuery();
+      await this.sendPosts(ctx);
+      return true;
+    }
+    return false;
+  }
+
+  private async sendPosts(ctx: Context) {
+    const posts = await this.channel.latestPosts();
+    if (posts.length === 0) {
+      await ctx.reply(
+        'I could not load the posts right now. They are all on the channel.',
+        Markup.inlineKeyboard([button.url('Open the channel', CHANNEL_URL)]),
+      );
+      return;
+    }
+    await ctx.replyWithHTML(
+      `📰 <b>The last ${posts.length} posts</b>\n\n${posts
+        .map(
+          ({ link, date, preview }, i) =>
+            `${i + 1}. ${escapeHtml(preview)}\n<a href="${escapeHtml(link)}">Read it</a> · ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
+        )
+        .join('\n\n')}`,
+      {
+        ...NO_PREVIEW,
+        ...Markup.inlineKeyboard([
+          [button.url('Open the channel', CHANNEL_URL)],
+          [button.url('Share it with a friend', shareUrl())],
+        ]),
+      },
+    );
+  }
+
+  private async sendTopics(ctx: Context) {
+    await ctx.reply(
+      '📚 Pick a topic, or type your own.',
+      Markup.inlineKeyboard(
+        TOPICS.map((topic) => button.callback(topic, `topic:${topic}`)),
+        { columns: 2 },
+      ),
+    );
+  }
+
+  private async sendChannel(ctx: Context) {
+    const subscribers = await this.channel.subscribers();
+    await ctx.replyWithHTML(
+      [
+        `📢 <b>DevWithEyob</b> (${CHANNEL_MENTION})`,
+        '',
+        'Tech, building projects, jobs and what Eyob learns along the way.',
+        '',
+        'Created: 4 May 2024',
+        ...(subscribers
+          ? [`Subscribers: ${subscribers.toLocaleString('en-US')}`]
+          : []),
+      ].join('\n'),
+      {
+        ...NO_PREVIEW,
+        ...Markup.inlineKeyboard([
+          [
+            button.callback('🎲 A channel fact', 'fact:channel:1'),
+            button.callback('📰 Last 5 posts', 'menu:posts'),
+          ],
+          [button.url('Share it with a friend', shareUrl())],
+        ]),
+      },
+    );
+  }
+
+  private async sendFact(ctx: Context, kind: FactKind, index?: number) {
+    const start = index ?? Math.floor(Math.random() * FACTS[kind].length);
+    const screen = this.factScreen(kind, start);
+    await ctx.reply(screen.text, screen.extra);
+  }
+
+  /** The button carries the next number, so facts come round without repeats. */
+  private factScreen(kind: FactKind, index: number) {
+    const facts = FACTS[kind];
+    const at = index % facts.length;
+    const { text, postId } = facts[at];
+    const rows = [
+      [
+        button.callback(
+          '🎲 Another one',
+          `fact:${kind}:${(at + 1) % facts.length}`,
+        ),
+      ],
+      ...(postId
+        ? [[button.url('See the post', `${CHANNEL_URL}/${postId}`)]]
+        : []),
+      kind === 'channel'
+        ? [button.callback('📰 Last 5 posts', 'menu:posts')]
+        : [
+            button.url('Portfolio', PORTFOLIO_URL),
+            button.url('GitHub', 'https://github.com/Eyob-smax'),
+            button.url('LinkedIn', 'https://www.linkedin.com/in/eyob-simachew'),
+          ],
+    ];
+    return {
+      text: `${TITLES[kind]}\n\n${escapeHtml(text)}`,
+      extra: {
+        parse_mode: 'HTML' as const,
+        ...NO_PREVIEW,
+        ...Markup.inlineKeyboard(rows),
+      },
+    };
+  }
+}

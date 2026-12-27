@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
+import { mainKeyboard } from './utils/menu-buttons.js';
 import { CHANNEL_MENTION, TextEntity } from './utils/post-text.js';
 import { DraftsService } from './drafts.service.js';
 import { ExpectationsService } from './expectations.service.js';
@@ -137,6 +138,8 @@ export class QuestionsService {
     }
     await ctx.reply(
       `Sent, without your name. If Eyob answers, it will be on ${CHANNEL_MENTION}.`,
+      // The question box hid the buttons.
+      mainKeyboard(),
     );
   }
 
