@@ -20,6 +20,8 @@ let updateId = 1;
 let polls = 0;
 let pollError = null;
 let pollHangs = false;
+/** What the fake news service finds. Without this, it is down. */
+let news = null;
 let editsFail = false;
 /** Chat the fake Telegram refuses to deliver to, once or for a while. */
 let unreachable = null;
@@ -56,6 +58,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   };
+  if (req.url.startsWith('/news')) {
+    return news ? reply({ articles: news }) : reply({}, 500);
+  }
   if (req.url === '/channel-page') {
     res.writeHead(pageFails ? 500 : 200);
     return res.end(
@@ -227,9 +232,18 @@ async function settle() {
 let output = '';
 function startBot(env) {
   output = '';
-  const bot = spawn(process.execPath, ['dist/src/main.js'], {
-    env: { PATH: process.env.PATH, ...env },
-  });
+  // The news library has no setting for its address.
+  const redirect = `const real = fetch;
+    globalThis.fetch = (url, init) =>
+      real(String(url).replace(/^https:\\/\\/gnews\\.io/, '${fake}/news'), init);`;
+  const preload = `data:text/javascript,${encodeURIComponent(redirect)}`;
+  const bot = spawn(
+    process.execPath,
+    ['--import', preload, 'dist/src/main.js'],
+    {
+      env: { PATH: process.env.PATH, ...env },
+    },
+  );
   bot.stdout.on('data', (d) => (output += d));
   bot.stderr.on('data', (d) => (output += d));
   bot.exited = new Promise((r) =>
@@ -289,7 +303,7 @@ try {
     ADMIN_API_KEY: 'secret',
     PORT: '19500',
     // Set but empty, so the real values in .env are not picked up.
-    NEWS_API_KEY: '',
+    NEWS_API_KEY: 'k',
     EMAIL_USER: '',
     EMAIL_PASS: '',
   };
@@ -426,7 +440,7 @@ try {
       const calls = await settle();
       editsFail = false;
       assert.match(calls.at(-1).text, /Failed while tagging/);
-      message('rust'); // No news key configured.
+      message('rust');
       assert.match((await settle())[0].text, /could not fetch the news/);
     },
     'the menu lists /ask, and /links only for the admin': async () => {
@@ -848,6 +862,35 @@ try {
       const link = (await settle()).at(-1);
       documentFails = false;
       assert.match(link.reply_markup.inline_keyboard[0][0].url, /Resume\.pdf$/);
+    },
+    'news can be posted with one tap, by the admin only': async () => {
+      news = [{ title: 'A & B', description: 'New', url: 'https://x.dev/a' }];
+      message('zig');
+      const [plain] = await settle();
+      assert.equal(plain.reply_markup, undefined);
+      message('zig', { from: ADMIN });
+      const [found] = await settle();
+      news = null;
+      assert.match(
+        found.text,
+        /A &amp; B[^]*@devwitheyob<\/b>\n#TechVibe #articles$/,
+      );
+      assert.equal(found.link_preview_options.is_disabled, true);
+      const [[button]] = found.reply_markup.inline_keyboard;
+      const shown = {
+        ...sent({ chat_id: ADMIN, text: 'A & B', entities: [] }, 180),
+        link_preview_options: { is_disabled: true },
+      };
+      callback(5, button.callback_data, shown);
+      assert.equal((await settle()).length, 1);
+      callback(ADMIN, button.callback_data, shown);
+      callback(ADMIN, button.callback_data, shown);
+      const posted = (await settle()).filter(
+        (c) => c.chat_id === '@devwitheyob',
+      );
+      assert.equal(posted.length, 1);
+      assert.equal(posted[0].text, 'A & B');
+      assert.equal(posted[0].link_preview_options.is_disabled, true);
     },
     'the last 5 posts and the topics are real': async () => {
       message('/posts');
