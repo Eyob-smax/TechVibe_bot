@@ -6,9 +6,11 @@ import {
   Hears,
   Help,
   InjectBot,
+  Next,
   On,
   Start,
   Update,
+  Use,
 } from 'nestjs-telegraf';
 import { Context, Telegraf } from 'telegraf';
 import { BotService } from './bot.service.js';
@@ -19,10 +21,17 @@ import { Article, articleTitle } from '../posts/article-search.js';
 import { DraftsService } from './drafts.service.js';
 import { VoicePostsService } from './voice-posts.service.js';
 import { QuestionsService } from './questions.service.js';
+import { MenuService } from './menu.service.js';
+import { SubscriptionService } from './subscription.service.js';
+import { MENU, MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
 import { JoinLinksService } from './join-links.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
+  { command: 'start', description: 'Show the buttons' },
+  { command: 'posts', description: 'The last 5 posts' },
+  { command: 'eyob', description: 'Facts about Eyob' },
+  { command: 'channel', description: 'About the channel' },
   { command: 'ask', description: 'Ask Eyob something, without your name' },
   { command: 'help', description: 'What I can do' },
   { command: 'rules', description: 'How I handle channel posts' },
@@ -61,6 +70,8 @@ export class BotUpdate {
     private readonly voicePosts: VoicePostsService,
     private readonly posts: PostsService,
     private readonly joinLinks: JoinLinksService,
+    private readonly menu: MenuService,
+    private readonly subscription: SubscriptionService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -78,7 +89,13 @@ export class BotUpdate {
     }
   }
 
-  // Registered first: @Hears and @Command also match channel posts, so a post
+  /** Before everything else: in private, the bot is for subscribers only. */
+  @Use()
+  async onUpdate(@Ctx() ctx: Context, @Next() next: () => Promise<void>) {
+    if (await this.subscription.admit(ctx)) await next();
+  }
+
+  // Before the rest: @Hears and @Command also match channel posts, so a post
   // saying just "hi" would otherwise be answered instead of processed.
   @On('channel_post')
   async onChannelPost(@Ctx() ctx: Context) {
@@ -95,11 +112,14 @@ export class BotUpdate {
     if (await this.drafts.handleButton(ctx)) return;
     if (await this.questions.handleButton(ctx)) return;
     if (await this.voicePosts.handleButton(ctx)) return;
+    if (await this.menu.handleButton(ctx)) return;
+    if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
   }
 
   @On('chat_member')
   async onChatMember(@Ctx() ctx: Context) {
+    this.subscription.onChatMember(ctx);
     await this.joinLinks.onChatMember(ctx);
   }
 
@@ -110,9 +130,32 @@ export class BotUpdate {
       await this.questions.prompt(ctx);
       return;
     }
-    await ctx.reply(
-      `👋 Hello! Welcome to the TechVibe bot!\n\nSend me a topic, like Redis, and I will look for it in the ${CHANNEL_MENTION} articles and the news.\nSend /ask to ask Eyob something without your name.`,
-    );
+    if (isPrivate(ctx)) await this.menu.welcome(ctx);
+    else
+      await ctx.reply(
+        `Open me in private: https://t.me/${ctx.botInfo.username}`,
+      );
+  }
+
+  @Command('posts')
+  async onPosts(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.posts);
+  }
+
+  @Command('eyob')
+  async onEyob(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.eyob);
+  }
+
+  @Command('channel')
+  async onChannel(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.channel);
+  }
+
+  @Hears(MENU_LABELS)
+  async onMenu(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    await this.menu.open(ctx, (ctx.message as { text: string }).text);
   }
 
   @Command('ask')
@@ -135,6 +178,7 @@ export class BotUpdate {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
       `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      isPrivate(ctx) ? mainKeyboard() : undefined,
     );
   }
 
@@ -216,6 +260,19 @@ export class BotUpdate {
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
     await this.voicePosts.handleVoice(ctx);
+  }
+
+  /** A topic under "Find an article". Returns whether it was one. */
+  private async handleTopicButton(ctx: Context): Promise<boolean> {
+    const query = ctx.callbackQuery;
+    const data = query && 'data' in query ? query.data : '';
+    if (!data.startsWith('topic:')) return false;
+    await ctx.answerCbQuery();
+    const topic = data.slice('topic:'.length);
+    if (!(await this.sendArticles(ctx, topic))) {
+      await ctx.reply('I found no article about that. Try another topic.');
+    }
+    return true;
   }
 
   /** Returns whether there was anything to send. */
