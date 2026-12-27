@@ -201,6 +201,16 @@ const member = (from, to, url, chat = CHANNEL, userId = 5) =>
       ...(url && { invite_link: { invite_link: url } }),
     },
   });
+const inlineQuery = (query, { from = 5 } = {}) =>
+  queue.push({
+    update_id: updateId++,
+    inline_query: {
+      id: `iq-${updateId}`,
+      from: { id: from, is_bot: false, first_name: 'Abebe' },
+      query,
+      offset: '',
+    },
+  });
 const speak = (extra) =>
   message(undefined, {
     from: ADMIN,
@@ -1401,6 +1411,49 @@ try {
         assert.equal(sql('SELECT status FROM "Job" WHERE id = 1'), 'closed');
         callback(30, 'job:apply:1', sent(jobCard));
         assert.match((await settle())[0].text, /no longer accepting/);
+      },
+    'inline mode shares articles, resources, jobs and projects in any chat':
+      async () => {
+        // Empty query returns a mix of articles, resources, and projects.
+        inlineQuery('');
+        const [empty] = await settle();
+        assert.equal(empty.method, 'answerInlineQuery');
+        assert.ok(empty.results.length >= 3);
+        assert.equal(empty.button.start_parameter, 'start');
+
+        // Article search
+        inlineQuery('go');
+        const [art] = await settle();
+        const foundArt = art.results.find((r) => r.id.startsWith('art:'));
+        assert.ok(foundArt, 'should include matching article');
+        assert.equal(
+          foundArt.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/devwitheyob/10',
+        );
+
+        // Resource search
+        inlineQuery('DDIA');
+        const [res] = await settle();
+        const foundRes = res.results.find((r) => r.id.startsWith('res:'));
+        assert.ok(foundRes, 'should include matching resource');
+        assert.match(foundRes.title, /DDIA/);
+        assert.equal(
+          foundRes.reply_markup.inline_keyboard[1][0].url,
+          'https://t.me/tv_bot?start=resources',
+        );
+
+        // Project search
+        inlineQuery('RemConnect');
+        const [proj] = await settle();
+        const foundProj = proj.results.find((r) => r.id.startsWith('proj:'));
+        assert.ok(foundProj, 'should include matching project');
+        assert.match(foundProj.title, /RemConnect/);
+
+        // No-match query answers cleanly with empty results.
+        inlineQuery('zzzznomatch');
+        const [none] = await settle();
+        assert.equal(none.method, 'answerInlineQuery');
+        assert.deepEqual(none.results, []);
       },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
