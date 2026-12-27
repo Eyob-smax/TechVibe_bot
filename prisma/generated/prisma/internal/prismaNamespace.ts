@@ -393,7 +393,8 @@ export const ModelName = {
   Resource: 'Resource',
   InterviewQuestion: 'InterviewQuestion',
   Referral: 'Referral',
-  ReferralJoin: 'ReferralJoin'
+  ReferralJoin: 'ReferralJoin',
+  PendingSubmission: 'PendingSubmission'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -409,7 +410,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1153,6 +1154,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    PendingSubmission: {
+      payload: Prisma.$PendingSubmissionPayload<ExtArgs>
+      fields: Prisma.PendingSubmissionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PendingSubmissionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PendingSubmissionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        findFirst: {
+          args: Prisma.PendingSubmissionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PendingSubmissionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        findMany: {
+          args: Prisma.PendingSubmissionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>[]
+        }
+        create: {
+          args: Prisma.PendingSubmissionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        createMany: {
+          args: Prisma.PendingSubmissionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PendingSubmissionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>[]
+        }
+        delete: {
+          args: Prisma.PendingSubmissionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        update: {
+          args: Prisma.PendingSubmissionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        deleteMany: {
+          args: Prisma.PendingSubmissionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PendingSubmissionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PendingSubmissionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>[]
+        }
+        upsert: {
+          args: Prisma.PendingSubmissionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PendingSubmissionPayload>
+        }
+        aggregate: {
+          args: Prisma.PendingSubmissionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePendingSubmission>
+        }
+        groupBy: {
+          args: Prisma.PendingSubmissionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PendingSubmissionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PendingSubmissionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PendingSubmissionCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1296,12 +1371,30 @@ export const ReferralJoinScalarFieldEnum = {
 export type ReferralJoinScalarFieldEnum = (typeof ReferralJoinScalarFieldEnum)[keyof typeof ReferralJoinScalarFieldEnum]
 
 
+export const PendingSubmissionScalarFieldEnum = {
+  id: 'id',
+  kind: 'kind',
+  payload: 'payload',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type PendingSubmissionScalarFieldEnum = (typeof PendingSubmissionScalarFieldEnum)[keyof typeof PendingSubmissionScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
@@ -1318,6 +1411,15 @@ export const NullsOrder = {
 } as const
 
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
 
 
 
@@ -1379,6 +1481,20 @@ export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 
  * Reference to a field of type 'BigInt[]'
  */
 export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Json'
+ */
+export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
+    
+
+
+/**
+ * Reference to a field of type 'QueryMode'
+ */
+export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
     
 
 
@@ -1500,6 +1616,7 @@ export type GlobalOmitConfig = {
   interviewQuestion?: Prisma.InterviewQuestionOmit
   referral?: Prisma.ReferralOmit
   referralJoin?: Prisma.ReferralJoinOmit
+  pendingSubmission?: Prisma.PendingSubmissionOmit
 }
 
 /* Types for Logging */

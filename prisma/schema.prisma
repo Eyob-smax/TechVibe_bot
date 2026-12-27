@@ -104,3 +104,15 @@ model ReferralJoin {
 
   @@index([referralId])
 }
+
+/// A subscriber submission (resource or interview question) waiting for admin approval.
+/// Never stores who submitted it.
+model PendingSubmission {
+  id        Int      @id @default(autoincrement())
+  kind      String
+  payload   Json
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}

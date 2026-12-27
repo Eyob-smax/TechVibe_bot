@@ -67,3 +67,9 @@ export type Referral = Prisma.ReferralModel
  * One distinct friend who joined via a referral link (stored as a SHA-256 hash).
  */
 export type ReferralJoin = Prisma.ReferralJoinModel
+/**
+ * Model PendingSubmission
+ * A subscriber submission (resource or interview question) waiting for admin approval.
+ * Never stores who submitted it.
+ */
+export type PendingSubmission = Prisma.PendingSubmissionModel
