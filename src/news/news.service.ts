@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import GNews from '@gnews-io/gnews-io-js';
 import { CHANNEL_MENTION, escapeHtml } from '../bot/utils/post-text.js';
-import { CHANNEL_TAG } from '../bot/utils/post-rules.js';
+import { CHANNEL_TAG, NEWS_TAG } from '../bot/utils/post-rules.js';
 
 @Injectable()
 export class NewsService {
@@ -10,7 +10,7 @@ export class NewsService {
 
   constructor(private readonly config: ConfigService) {}
 
-  /** The latest article on a topic, as Telegram-flavoured HTML. */
+  /** The latest article on a topic, as HTML that is ready to be a post. */
   async findArticles(topic: string): Promise<string[]> {
     try {
       const client = new GNews(this.config.getOrThrow<string>('NEWS_API_KEY'));
@@ -25,7 +25,7 @@ export class NewsService {
           `<b>${escapeHtml(title?.trim() ?? '')}</b>\n\n` +
           `${escapeHtml(description?.trim() ?? '')}\n\n` +
           `<a href="${escapeHtml(url?.trim() ?? '')}"><b>Read more</b></a>\n\n` +
-          `<b>${CHANNEL_MENTION}</b>\n${CHANNEL_TAG}`,
+          `<b>${CHANNEL_MENTION}</b>\n${CHANNEL_TAG} ${NEWS_TAG}`,
       );
     } catch (error) {
       this.logger.error(`News lookup failed: ${(error as Error).message}`);
