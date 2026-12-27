@@ -12,6 +12,7 @@ import {
   TextEntity,
   withFooter,
 } from './utils/post-text.js';
+import { isChannel } from './utils/channel.js';
 import { findSecret } from './utils/post-rules.js';
 import { PostsService } from '../posts/posts.service.js';
 import { AiService } from '../ai/ai.service.js';
@@ -150,7 +151,7 @@ export class BotService implements OnModuleInit {
 
   /** The bot can be added to any channel; it must only ever act on this one. */
   private isOurs(post: ChannelPost): boolean {
-    if (this.isOwnChannel(post)) return true;
+    if (isChannel(this.channelId, post.chat)) return true;
     this.logger.warn(`Ignored a post from another channel (${post.chat.id})`);
     return false;
   }
@@ -197,14 +198,6 @@ export class BotService implements OnModuleInit {
 
   private isForwarded(post: ChannelPost): boolean {
     return Boolean(post.forward_origin || post.forward_date);
-  }
-
-  private isOwnChannel(post: ChannelPost): boolean {
-    return (
-      this.channelId === String(post.chat.id) ||
-      (post.chat.username !== undefined &&
-        this.channelId.toLowerCase() === `@${post.chat.username.toLowerCase()}`)
-    );
   }
 
   private async savePost(post: ChannelPost, parsed: ParsedPost) {
