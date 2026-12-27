@@ -2,6 +2,7 @@ import {
   applicationRecipientIds,
   formatApplicantDecision,
   formatApplicationCaption,
+  formatChannelJobClosed,
   formatChannelJobPost,
   formatChannelJobTeaser,
   formatJobCard,
@@ -116,6 +117,26 @@ describe('jobs format and validation', () => {
     expect(html).toContain('Cloud &amp; &lt;SRE&gt;');
     expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
     expect(html).toContain('#TechVibe #jobs');
+  });
+
+  it('formats closed channel job post with escaping and closed notice', () => {
+    const html = formatChannelJobClosed(
+      {
+        id: 3,
+        title: 'Backend <Dev>',
+        location: 'Remote',
+        compensation: 'Paid',
+        details: 'Node & Postgres',
+        deadline: 'Jan 30',
+        status: 'closed',
+      },
+      'techvibe_zbot',
+    );
+    expect(html).toContain('🔒 <b>[CLOSED] Backend &lt;Dev&gt;</b>');
+    expect(html).toContain('This position has been filled');
+    expect(html).toContain('Node &amp; Postgres');
+    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).toContain('#TechVibe #jobs #closed');
   });
 
   it('formats and clamps application captions safely', () => {

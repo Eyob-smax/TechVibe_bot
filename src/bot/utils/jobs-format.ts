@@ -185,6 +185,30 @@ export function formatChannelJobTeaser(
   ].join('\n');
 }
 
+export function formatChannelJobClosed(
+  job: JobRecord,
+  botUsername?: string,
+): string {
+  return [
+    `🔒 <b>[CLOSED] ${escapeHtml(job.title)}</b>`,
+    '<i>This position has been filled and is no longer accepting applications.</i>',
+    '',
+    `📍 <b>Location:</b> ${escapeHtml(job.location)}`,
+    ...(job.compensation
+      ? [`💰 <b>Compensation:</b> ${escapeHtml(job.compensation)}`]
+      : []),
+    ...(job.deadline
+      ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
+      : []),
+    '',
+    escapeHtml(job.details),
+    '',
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #jobs #closed',
+  ].join('\n');
+}
+
 export const statusBadge = (status: string): string => {
   if (status === 'approved') return '✅ Approved';
   if (status === 'rejected') return '❌ Rejected';
