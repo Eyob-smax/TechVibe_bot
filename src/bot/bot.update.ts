@@ -17,6 +17,7 @@ import { NewsService } from '../news/news.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { Article, articleTitle } from '../posts/article-search.js';
 import { DraftsService } from './drafts.service.js';
+import { VoicePostsService } from './voice-posts.service.js';
 import { QuestionsService } from './questions.service.js';
 import { JoinLinksService } from './join-links.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -30,6 +31,8 @@ const ADMIN_COMMANDS = [
   ...COMMANDS,
   { command: 'links', description: 'Join links, and who they brought' },
 ];
+const ADMIN_HELP =
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -55,6 +58,7 @@ export class BotUpdate {
     private readonly newsService: NewsService,
     private readonly drafts: DraftsService,
     private readonly questions: QuestionsService,
+    private readonly voicePosts: VoicePostsService,
     private readonly posts: PostsService,
     private readonly joinLinks: JoinLinksService,
     @InjectBot() private readonly bot: Telegraf,
@@ -90,6 +94,7 @@ export class BotUpdate {
   async onCallbackQuery(@Ctx() ctx: Context) {
     if (await this.drafts.handleButton(ctx)) return;
     if (await this.questions.handleButton(ctx)) return;
+    if (await this.voicePosts.handleButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
   }
 
@@ -127,6 +132,7 @@ export class BotUpdate {
 
   @Help()
   async onHelp(@Ctx() ctx: Context) {
+    if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
       `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/about tells you what else I do, and /rules how I handle channel posts.`,
     );
@@ -175,6 +181,7 @@ export class BotUpdate {
     }
 
     if (await this.questions.handleExpected(ctx)) return;
+    if (await this.voicePosts.handleExpected(ctx)) return;
 
     const found = await this.sendArticles(ctx, topic);
 
@@ -201,10 +208,14 @@ export class BotUpdate {
     for (const item of news) await ctx.replyWithHTML(item);
   }
 
-  /** Photos, voice messages and so on. Only an answer to the bot needs a reply. */
+  /** Photos, voice notes and so on: something the bot asked for, or a new post. */
   @On('message')
   async onOtherMessage(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.questions.handleReply(ctx);
+    if (!isPrivate(ctx)) return;
+    if (await this.questions.handleReply(ctx)) return;
+    if (await this.questions.handleExpected(ctx)) return;
+    if (await this.voicePosts.handleExpected(ctx)) return;
+    await this.voicePosts.handleVoice(ctx);
   }
 
   /** Returns whether there was anything to send. */
