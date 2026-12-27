@@ -30,6 +30,7 @@ freezeCheck.start();
 try {
   // Imported late: modules read the environment while they are being loaded.
   const { AppModule } = await import('./app.module.js');
+  const { BotService } = await import('./bot/bot.service.js');
   const { BotUpdate } = await import('./bot/bot.update.js');
   const app = await NestFactory.create(AppModule, { abortOnError: false });
   // Without this, stopping the service never tells Telegram we have gone.
@@ -60,7 +61,10 @@ try {
     },
     () => {
       logger.log(`🤖 @${bot.botInfo?.username} is running`);
-      void app.get(BotUpdate).publishProfile();
+      void app
+        .get(BotService)
+        .notifyStarted(bot.botInfo?.username)
+        .then(() => app.get(BotUpdate).publishProfile());
     },
   );
 } catch (error) {

@@ -309,6 +309,7 @@ try {
   };
   let menus;
   let profile;
+  let startupDm;
   let question;
   let voiceDraft;
   const checks = {
@@ -454,6 +455,10 @@ try {
       assert.equal(everyone.scope, undefined);
       assert.ok(has(admin, 'links'));
       assert.equal(admin.scope.chat_id, ADMIN);
+    },
+    'the admin is messaged on startup': async () => {
+      assert.equal(startupDm?.chat_id, ADMIN);
+      assert.match(startupDm?.text ?? '', /@tv_bot is up and running/);
     },
     'a question reaches the admin without the sender': async () => {
       message('/ask How did you learn Redis?');
@@ -1000,6 +1005,9 @@ try {
       await sleep(20);
       menus = calls.filter((c) => c.method === 'setMyCommands');
       profile = calls.filter((c) => /Description$/.test(c.method));
+      startupDm = calls.find(
+        (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+      );
     } while (menus.length < 2);
   };
   await within(menuSet(), 'the menu');

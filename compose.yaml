@@ -1,0 +1,13 @@
+services:
+  techvibe-bot:
+    build: .
+    container_name: techvibe-bot
+    env_file: .env
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

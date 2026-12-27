@@ -370,6 +370,12 @@ export class BotService implements OnModuleInit {
     );
   }
 
+  /** Tells the admin the bot just started or restarted. */
+  async notifyStarted(username?: string) {
+    const who = username ? `@${username}` : 'The bot';
+    await this.notifyAdmin(`🟢 ${who} is up and running.`);
+  }
+
   /** Plain text, and never throws: it is called from error handlers. */
   private async notifyAdmin(text: string) {
     try {
