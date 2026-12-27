@@ -8,6 +8,7 @@ import { NewsModule } from './news/news.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { MessageModule } from './message/message.module.js';
+import { telegramAgent } from './telegram-agent.js';
 
 @Module({
   imports: [
@@ -17,7 +18,9 @@ import { MessageModule } from './message/message.module.js';
         const apiRoot = config.get<string>('TELEGRAM_API_ROOT');
         return {
           token: config.getOrThrow<string>('BOT_TOKEN'),
-          options: apiRoot ? { telegram: { apiRoot } } : {},
+          options: {
+            telegram: apiRoot ? { apiRoot } : { agent: telegramAgent },
+          },
           // main.ts launches the bot. Left to the library, the launch promise
           // is dropped and any failure kills the process with no explanation.
           launchOptions: false as const,
