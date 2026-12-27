@@ -1191,6 +1191,31 @@ try {
           ),
         );
       },
+    'admin /stats shows contributors, usage and performance': async () => {
+      message('/stats', { from: 5 });
+      assert.match((await settle())[0].text, /do not know that command/);
+      callback(5, 'stats:all', sent({ chat_id: 5, text: 'x' }));
+      assert.deepEqual(
+        (await settle()).map((c) => c.method),
+        ['answerCallbackQuery'],
+      );
+
+      message('/stats', { from: ADMIN });
+      const [statsMsg] = await settle();
+      assert.match(statsMsg.text, /Bot Stats \(Last 7 days\)/);
+      assert.match(statsMsg.text, /Subscribers: <b>1,222<\/b>/);
+      assert.match(statsMsg.text, /<b>@abebe_dev<\/b> — 2 approved/);
+      assert.match(statsMsg.text, /Performance &amp; Health/);
+      assert.match(statsMsg.text, /DB ping:/);
+      assert.match(statsMsg.text, /Updates:/);
+      assert.match(statsMsg.text, /Quiz polls played:/);
+
+      callback(ADMIN, 'stats:all', sent(statsMsg));
+      const allEdit = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.match(allEdit.text, /Bot Stats \(All time\)/);
+    },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });

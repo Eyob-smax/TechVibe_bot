@@ -9,13 +9,18 @@ import {
 
 describe('submissions format and validation', () => {
   it('formats a resource review card and escapes HTML', () => {
-    const html = formatResourceReview(7, {
-      category: 'books',
-      title: 'Systems <101>',
-      url: 'https://example.com/?a=1&b=2',
-      note: 'Good & practical',
-    });
+    const html = formatResourceReview(
+      7,
+      {
+        category: 'books',
+        title: 'Systems <101>',
+        url: 'https://example.com/?a=1&b=2',
+        note: 'Good & practical',
+      },
+      '@abebe_dev',
+    );
     expect(html).toContain('Resource submission #7');
+    expect(html).toContain('<b>From:</b> @abebe_dev');
     expect(html).toContain('📚 Books');
     expect(html).toContain('Systems &lt;101&gt;');
     expect(html).toContain('https://example.com/?a=1&amp;b=2');
@@ -23,13 +28,18 @@ describe('submissions format and validation', () => {
   });
 
   it('formats a question review card marking only the right option', () => {
-    const html = formatQuestionReview(3, {
-      question: 'Which method is <b>not</b> idempotent?',
-      options: ['GET', 'POST', 'DELETE'],
-      correctOptionId: 1,
-      explanation: 'POST & side effects',
-    });
+    const html = formatQuestionReview(
+      3,
+      {
+        question: 'Which method is <b>not</b> idempotent?',
+        options: ['GET', 'POST', 'DELETE'],
+        correctOptionId: 1,
+        explanation: 'POST & side effects',
+      },
+      'Abebe',
+    );
     expect(html).toContain('Interview question submission #3');
+    expect(html).toContain('<b>From:</b> Abebe');
     expect(html).toContain('&lt;b&gt;not&lt;/b&gt;');
     expect(html).toContain('• GET');
     expect(html).toContain('✅ POST');
