@@ -215,6 +215,11 @@ export class BotUpdate {
       );
   }
 
+  @Command('menu')
+  async onMenuCommand(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.menu.sendMenu(ctx);
+  }
+
   @Command('projects')
   async onProjects(@Ctx() ctx: Context) {
     if (isPrivate(ctx)) await this.menu.open(ctx, MENU.projects);

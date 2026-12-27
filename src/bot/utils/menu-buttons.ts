@@ -17,6 +17,7 @@ export const MENU = {
   experience: 'Experience & Resume',
   ask: 'Ask Eyob',
   about: 'ℹ️ About',
+  hide: '🔽 Hide Menu',
 } as const;
 
 export const CONTRIBUTE_MENU = {
@@ -63,18 +64,15 @@ export const mainKeyboard = (isAdmin = false) =>
     [MENU.articles, MENU.posts],
     [MENU.projects, MENU.experience],
     [MENU.ask, MENU.about],
-  ])
-    .resize()
-    .persistent();
+    [MENU.hide],
+  ]).resize();
 
 export const contributeKeyboard = () =>
   Markup.keyboard([
     [CONTRIBUTE_MENU.submitJob, CONTRIBUTE_MENU.addResource],
     [CONTRIBUTE_MENU.addQuiz, MENU.ask],
     [CONTRIBUTE_MENU.back],
-  ])
-    .resize()
-    .persistent();
+  ]).resize();
 
 export const adminKeyboard = () =>
   Markup.keyboard([
@@ -83,9 +81,7 @@ export const adminKeyboard = () =>
     [ADMIN_MENU.postJob, ADMIN_MENU.applicants],
     [CONTRIBUTE_MENU.addResource, CONTRIBUTE_MENU.addQuiz],
     [ADMIN_MENU.alerts, CONTRIBUTE_MENU.back],
-  ])
-    .resize()
-    .persistent();
+  ]).resize();
 
 export const shareUrl = () =>
   `https://t.me/share/url?url=${encodeURIComponent(CHANNEL_URL)}&text=${encodeURIComponent('Tech, projects and jobs, from Eyob')}`;
