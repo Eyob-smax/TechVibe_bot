@@ -21,6 +21,10 @@ In a private chat, anyone can:
 - **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
 - **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
 
+### Join links
+
+`/links TikTok` makes an invite link called TikTok; `/links` shows how many people joined through each link, this week and in total. Only the admin can use it, and only the date and link of a join are stored, never who joined. Telegram keeps joins for 24 hours, so the ones made while the bot is off for longer are not counted.
+
 ### Answering questions
 
 The admin gets each question as a message, without the sender. Press **Answer** under it (or use Telegram's Reply), type an answer, and the bot shows the finished post, with the question quoted above the answer and the `#sma` tag. It goes live only with **Post it**. **Change** under the preview starts the answer over.
@@ -47,7 +51,15 @@ cp .env.example .env    # then fill it in
 npm run start:dev
 ```
 
-The bot must be an admin of the channel with permission to post and edit messages. Send it `/start` once so it can message you.
+The bot must be an admin of the channel with permission to post messages, edit messages and add subscribers. Send it `/start` once so it can message you.
+
+## Database changes
+
+The live database also holds tables that are not in `schema.prisma`, and `prisma db push` would delete them. Apply the files in `prisma/sql` instead, each one once:
+
+```bash
+npx prisma db execute --file prisma/sql/2026-12-27-join-links.sql
+```
 
 ## Start with the computer (Linux)
 
