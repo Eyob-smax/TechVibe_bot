@@ -191,10 +191,29 @@ export const statusBadge = (status: string): string => {
   return '⏳ Pending';
 };
 
+export function applicationRecipientIds(
+  adminId: number,
+  postedById?: bigint | number | null,
+): number[] {
+  const recipients = [adminId];
+  if (postedById !== null && postedById !== undefined) {
+    const posterId = Number(postedById);
+    if (
+      Number.isSafeInteger(posterId) &&
+      posterId > 0 &&
+      posterId !== adminId
+    ) {
+      recipients.push(posterId);
+    }
+  }
+  return recipients;
+}
+
 export function formatJobCard(
   job: JobRecord,
   opts: {
     isAdmin: boolean;
+    isPoster?: boolean;
     applicantCount?: number;
     userApplication?: { status: string; adminComment: string | null } | null;
   },
@@ -220,6 +239,11 @@ export function formatJobCard(
     lines.push(
       '',
       `<i>Admin: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
+    );
+  } else if (opts.isPoster) {
+    lines.push(
+      '',
+      `<i>Your job: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
     );
   }
   if (opts.userApplication) {
@@ -266,6 +290,7 @@ export function formatApplicantDecision(
   jobTitle: string,
   decision: 'approved' | 'rejected' | 'comment',
   comment?: string,
+  reviewerLabel = 'Eyob',
 ): string {
   const head =
     decision === 'approved'
@@ -275,7 +300,7 @@ export function formatApplicantDecision(
         : `💬 <b>Update on your application</b> for <b>${escapeHtml(jobTitle)}</b>:`;
 
   return comment
-    ? `${head}\n\n<b>Note from Eyob:</b>\n${escapeHtml(comment)}`
+    ? `${head}\n\n<b>Note from ${escapeHtml(reviewerLabel)}:</b>\n${escapeHtml(comment)}`
     : head;
 }
 

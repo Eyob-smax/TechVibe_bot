@@ -1,8 +1,10 @@
 import {
+  applicationRecipientIds,
   formatApplicantDecision,
   formatApplicationCaption,
   formatChannelJobPost,
   formatChannelJobTeaser,
+  formatJobCard,
   formatPositionFilled,
   parseJobInput,
   validateCvDocument,
@@ -145,9 +147,45 @@ describe('jobs format and validation', () => {
     expect(
       formatApplicantDecision('Backend Intern', 'comment', 'Send GitHub link'),
     ).toContain('Update on your application');
+    expect(
+      formatApplicantDecision('Backend Intern', 'approved', 'Welcome!'),
+    ).toContain('Note from Eyob:');
+    expect(
+      formatApplicantDecision(
+        'Backend Intern',
+        'approved',
+        'Let us chat',
+        'the job poster',
+      ),
+    ).toContain('Note from the job poster:');
     const filled = formatPositionFilled('Backend <Intern>');
     expect(filled).toContain('Backend &lt;Intern&gt;');
     expect(filled).toContain('position has now been filled');
     expect(filled).toContain('@devwitheyob');
+  });
+
+  it('deduplicates application recipients and includes distinct poster', () => {
+    expect(applicationRecipientIds(42, null)).toEqual([42]);
+    expect(applicationRecipientIds(42, undefined)).toEqual([42]);
+    expect(applicationRecipientIds(42, 42n)).toEqual([42]);
+    expect(applicationRecipientIds(42, 5n)).toEqual([42, 5]);
+    expect(applicationRecipientIds(42, 5)).toEqual([42, 5]);
+    expect(applicationRecipientIds(42, 0n)).toEqual([42]);
+    expect(applicationRecipientIds(42, -1n)).toEqual([42]);
+  });
+
+  it('renders poster management line on job card without admin label', () => {
+    const html = formatJobCard(
+      {
+        id: 7,
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'React & TS',
+        status: 'open',
+      },
+      { isAdmin: false, isPoster: true, applicantCount: 3 },
+    );
+    expect(html).toContain('Your job: Job #7 · 3 applicants (/applicants 7)');
+    expect(html).not.toContain('Admin: Job #7');
   });
 });

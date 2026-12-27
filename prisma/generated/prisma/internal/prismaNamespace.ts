@@ -1826,6 +1826,7 @@ export const PendingSubmissionScalarFieldEnum = {
   kind: 'kind',
   payload: 'payload',
   contributor: 'contributor',
+  submitterId: 'submitterId',
   status: 'status',
   createdAt: 'createdAt'
 } as const
@@ -1852,6 +1853,7 @@ export const JobScalarFieldEnum = {
   deadline: 'deadline',
   status: 'status',
   channelMessageId: 'channelMessageId',
+  postedById: 'postedById',
   createdAt: 'createdAt'
 } as const
 

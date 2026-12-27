@@ -303,10 +303,6 @@ export class BotUpdate {
   @Command('closejob')
   async onCloseJob(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.jobs.handleCloseJobCommand(
       ctx,
@@ -317,10 +313,6 @@ export class BotUpdate {
   @Command('applicants')
   async onApplicants(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.jobs.handleApplicantsCommand(
       ctx,
