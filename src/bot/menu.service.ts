@@ -91,6 +91,14 @@ export class MenuService {
     );
   }
 
+  async sendMenu(ctx: Context) {
+    this.expectations.clear(ctx);
+    await ctx.reply(
+      `📱 Menu opened.\n\nBuilt by ${CHANNEL_MENTION}`,
+      mainKeyboard(this.questions.isAdmin(ctx)),
+    );
+  }
+
   async sendContributeMenu(ctx: Context) {
     this.expectations.clear(ctx);
     await ctx.replyWithHTML(
@@ -164,6 +172,12 @@ export class MenuService {
         return this.recap.sendRecap(ctx);
       case MENU.about:
         return this.sendAbout(ctx);
+      case MENU.hide:
+        await ctx.reply(
+          '🔽 Menu hidden. Tap /menu anytime to bring the buttons back.',
+          Markup.removeKeyboard(),
+        );
+        return;
       case CONTRIBUTE_MENU.submitJob:
         return this.jobs.handlePostJobCommand(ctx, '');
       case CONTRIBUTE_MENU.addResource:

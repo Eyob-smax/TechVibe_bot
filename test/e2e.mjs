@@ -788,7 +788,8 @@ try {
       );
       assert.match(welcome[0].text, /Welcome/);
       assert.match(welcome[0].text, /Built by @devwitheyob/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 12);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 13);
+      assert.equal(welcome[0].reply_markup.is_persistent, undefined);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -860,7 +861,16 @@ try {
         message('⬅️ Back', { from: 5 });
         const [back] = await settle();
         assert.match(back.text, /Built by @devwitheyob/);
-        assert.equal(back.reply_markup.keyboard.flat().length, 12);
+        assert.equal(back.reply_markup.keyboard.flat().length, 13);
+
+        // User can hide the bottom keyboard and bring it back with /menu.
+        message('🔽 Hide Menu', { from: 5 });
+        const [hidden] = await settle();
+        assert.equal(hidden.reply_markup.remove_keyboard, true);
+        assert.match(hidden.text, /\/menu/);
+        message('/menu', { from: 5 });
+        const [reopened] = await settle();
+        assert.equal(reopened.reply_markup.keyboard.flat().length, 13);
 
         // Non-admin cannot access /admin or admin bottom buttons.
         message('/admin', { from: 5 });
@@ -891,6 +901,13 @@ try {
         assert.match((await settle())[0].text, /PAUSED/);
         message('🔔 Activity Alerts', { from: ADMIN });
         assert.match((await settle())[0].text, /now ON/);
+
+        // Admin /menu restores admin keyboard too.
+        message('/menu', { from: ADMIN });
+        const [adminMenu] = await settle();
+        assert.ok(
+          adminMenu.reply_markup.keyboard.flat().includes('🛡️ Admin Panel'),
+        );
       },
     'projects open as cards with a picture, uploaded once': async () => {
       message('/start projects');
