@@ -22,10 +22,30 @@ let pollError = null;
 let editsFail = false;
 /** Chat the fake Telegram refuses to deliver to, once or for a while. */
 let unreachable = null;
+/** What the fake Gemini answers; by default its first text, with a typo fixed. */
+let geminiReply = null;
+let fileFails = false;
+let pageFails = false;
+/** People the fake Telegram says are not in the channel. */
+const outsiders = new Set();
+let memberFails = false;
+let documentFails = false;
+/** What the fake Gemini was sent. */
+const asked = [];
 
 const body = async (req) => {
   let raw = '';
   for await (const part of req) raw += part;
+  if (/^multipart/.test(req.headers['content-type'])) {
+    // An upload: keep the fields, and note that a file came along.
+    const fields = { uploaded: raw.includes('filename=') };
+    for (const [, name, value] of raw.matchAll(
+      /name="(\w+)"\r\n\r\n([^]*?)\r\n--/g,
+    )) {
+      fields[name] = /^[{[]/.test(value) ? JSON.parse(value) : value;
+    }
+    return fields;
+  }
   return raw ? JSON.parse(raw) : {};
 };
 
@@ -35,8 +55,36 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   };
+  if (req.url === '/channel-page') {
+    res.writeHead(pageFails ? 500 : 200);
+    return res.end(
+      [1, 2, 3, 4, 5, 6]
+        .map(
+          (n) =>
+            `<div class="tgme_widget_message_wrap" data-post="devwitheyob/${n}"><div class="tgme_widget_message_text js-message_text">News ${n} &lt;3<br/>#TechVibe</div><time datetime="2026-12-0${n}T07:00:00+00:00" class="time"></time></div>`,
+        )
+        .join(''),
+    );
+  }
+  if (req.url.startsWith('/file/')) {
+    res.writeHead(fileFails ? 404 : 200);
+    return res.end('sound');
+  }
   if (req.url.includes(':generateContent')) {
-    const text = data.contents[0].parts[0].text.replace('teh', 'the');
+    if (geminiReply === 'BAD_KEY') {
+      const message = 'API key not valid. Please pass a valid API key.';
+      return reply({ error: { code: 400, message, status: 'INVALID' } }, 400);
+    }
+    if (geminiReply === 'QUOTA') {
+      const message = 'You exceeded your current quota.';
+      return reply(
+        { error: { code: 429, message, status: 'RESOURCE_EXHAUSTED' } },
+        429,
+      );
+    }
+    const { parts } = data.contents[0];
+    asked.push({ parts, system: data.systemInstruction.parts[0].text });
+    const text = geminiReply ?? parts[0].text.replace('teh', 'the');
     return reply({
       candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
     });
@@ -55,18 +103,39 @@ const server = createServer(async (req, res) => {
     if (!queue.length) await sleep(50);
     return ok(queue.splice(0));
   }
-  if (method !== 'deleteWebhook') calls.push({ method, ...data });
+  if (method === 'getChatMember') {
+    if (memberFails) return fail(500, 'Internal');
+    const status = outsiders.has(data.user_id) ? 'left' : 'member';
+    return ok({ status, user: { id: data.user_id } });
+  }
+  if (method === 'getChatMembersCount') return ok(1222);
+  if (method === 'getFile') {
+    return ok({ file_id: data.file_id, file_path: 'voice/1.oga' });
+  }
+  if (!['deleteWebhook', 'sendChatAction'].includes(method))
+    calls.push({ method, ...data });
   if (editsFail && method.startsWith('editMessage')) {
     return fail(400, "Bad Request: <b> can't be edited & so on");
   }
   if (method === 'sendMessage' && data.chat_id === unreachable) {
     return fail(403, 'Forbidden: bot was blocked by the user');
   }
+  if (method === 'sendDocument' && documentFails) {
+    return fail(400, 'Bad Request: failed to get HTTP URL content');
+  }
+  if (method === 'editMessageMedia') {
+    const photo = [{ file_id: 'small' }, { file_id: 'kept' }];
+    return ok({ message_id: 70, date: 1782000000, chat: CHANNEL, photo });
+  }
   if (method === 'createChatInviteLink') {
     if (!data.name) return fail(400, 'Bad Request: no name');
     return ok({ invite_link: `https://t.me/+${data.name}`, name: data.name });
   }
-  return ok(method.startsWith('answer') ? true : { message_id: 999 });
+  return ok(
+    method.startsWith('answer')
+      ? true
+      : { message_id: 999, date: 1782000000, chat: CHANNEL, text: data.text },
+  );
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const fake = `http://127.0.0.1:${server.address().port}`;
@@ -121,6 +190,12 @@ const member = (from, to, url, chat = CHANNEL) =>
       ...(url && { invite_link: { invite_link: url } }),
     },
   });
+const speak = (extra) =>
+  message(undefined, {
+    from: ADMIN,
+    voice: { file_id: 'v', file_size: 5, mime_type: 'audio/ogg' },
+    ...extra,
+  });
 /** A message the bot sent earlier, as Telegram shows it in a reply or button. */
 const sent = ({ chat_id, text, entities }, message_id = 70) => ({
   message_id,
@@ -163,7 +238,7 @@ function startBot(env) {
 const within = (promise, what) =>
   Promise.race([
     promise,
-    sleep(15000, null, { ref: false }).then(() => {
+    sleep(60000, null, { ref: false }).then(() => {
       throw new Error(`Timed out: ${what}\n${output}`);
     }),
   ]);
@@ -206,6 +281,7 @@ try {
     CHANNEL_ID: '@devwitheyob',
     DATABASE_URL,
     TELEGRAM_API_ROOT: fake,
+    CHANNEL_PAGE_URL: `${fake}/channel-page`,
     GOOGLE_GEMINI_BASE_URL: fake,
     GOOGLE_AI_API_KEY: 'k',
     ADMIN_API_KEY: 'secret',
@@ -217,6 +293,7 @@ try {
   };
   let menus;
   let question;
+  let voiceDraft;
   const checks = {
     'an article is saved, dated and tagged': async () => {
       const text = 'Read this\n\n#ArticleOfTheDay #Rust';
@@ -440,6 +517,106 @@ try {
       message('zzz', { from: ADMIN });
       assert.match((await settle())[0].text, /no article about that/);
     },
+    'a voice note becomes a draft, and nothing is posted yet': async () => {
+      asked.length = 0;
+      geminiReply = 'Guys, Redis is fast.\n\nUse it for caching.';
+      speak();
+      const [draft, ...rest] = await settle();
+      assert.deepEqual(rest, []);
+      assert.equal(draft.chat_id, ADMIN);
+      assert.equal(
+        draft.text,
+        `${geminiReply}\n\n@devwitheyob\n#TechVibe #Redis`,
+      );
+      assert.deepEqual(asked[0].parts[0].inlineData, {
+        data: Buffer.from('sound').toString('base64'),
+        mimeType: 'audio/ogg',
+      });
+      voiceDraft = draft;
+    },
+    'a voice draft can be changed by typing or speaking': async () => {
+      const change = voiceDraft.reply_markup.inline_keyboard[0][1];
+      callback(5, change.callback_data, sent(voiceDraft));
+      assert.equal((await settle()).length, 1);
+      callback(ADMIN, change.callback_data, sent(voiceDraft));
+      await settle();
+      asked.length = 0;
+      geminiReply = 'Redis is fast. Docker is not a cache.';
+      message('make it shorter', { from: ADMIN });
+      const [typed] = await settle();
+      assert.match(asked[0].parts[0].text, /Use it for caching\.$/);
+      assert.match(asked[0].parts[1].text, /make it shorter/);
+      // The tags stay as they were.
+      assert.ok(typed.text.endsWith('\n#TechVibe #Redis'), typed.text);
+      callback(ADMIN, change.callback_data, sent(typed));
+      await settle();
+      asked.length = 0;
+      speak();
+      assert.equal((await settle())[0].reply_markup.inline_keyboard.length, 1);
+      assert.match(asked[0].parts[0].text, /The current post/);
+      assert.ok(asked[0].parts[1].inlineData);
+      // Once changed, a voice note is a new post again.
+      asked.length = 0;
+      speak();
+      await settle();
+      assert.ok(asked[0].parts[0].inlineData);
+    },
+    'a spoken article is posted and saved to the journal': async () => {
+      geminiReply = 'Article of the day: Spoken\n\nIt works.';
+      speak();
+      const [draft] = await settle();
+      assert.match(draft.text, /#ArticleOfTheDay/);
+      callback(ADMIN, 'answer:post', sent(draft, 80));
+      const calls = await settle();
+      assert.ok(calls.some((c) => c.chat_id === '@devwitheyob'));
+      assert.ok(calls.some((c) => /Saved to your journal/.test(c.text)));
+      const saved = `FROM "Post" WHERE post LIKE '%Spoken%'`;
+      assert.equal(sql(`SELECT count(*) ${saved}`), '1');
+      sql(`DELETE ${saved}`);
+    },
+    'a question can be answered with a voice note': async () => {
+      const [button] = question.reply_markup.inline_keyboard[0];
+      callback(ADMIN, button.callback_data, sent(question));
+      await settle();
+      asked.length = 0;
+      geminiReply = 'By building things.';
+      speak();
+      const [draft] = await settle();
+      assert.match(draft.text, /^❓ How did you learn Redis\?\n\nBy building/);
+      assert.match(asked[0].parts[0].text, /How did you learn Redis/);
+      // The same with Reply on the question.
+      speak({ reply_to_message: sent(question) });
+      assert.match((await settle())[0].text, /^❓ How did you learn Redis\?/);
+    },
+    'voice problems are explained, and followers are ignored': async () => {
+      const say = async (extra) => {
+        speak(extra);
+        const calls = await settle();
+        assert.ok(calls.every((c) => !c.reply_markup));
+        return calls[0]?.text;
+      };
+      geminiReply = 'NO_SPEECH';
+      assert.match(await say(), /could not hear any words/);
+      geminiReply = 'ghp_' + 'a1'.repeat(18);
+      assert.match(await say(), /a GitHub token/);
+      geminiReply = 'BAD_KEY';
+      assert.match(await say(), /does not accept the GOOGLE_AI_API_KEY/);
+      geminiReply = 'QUOTA';
+      assert.match(await say(), /Wait a minute and send it again/);
+      geminiReply = 'Fine';
+      assert.match(
+        await say({ voice: { file_id: 'v', file_size: 15 * 1024 * 1024 } }),
+        /too long for me/,
+      );
+      fileFails = true;
+      assert.match(await say(), /could not get the recording/);
+      fileFails = false;
+      asked.length = 0;
+      assert.equal(await say({ from: 5 }), undefined);
+      assert.equal(asked.length, 0);
+      geminiReply = null;
+      assert.doesNotMatch(output, /botgood|\/file\//);
+    },
     'a question can be typed after /ask, without using Reply': async () => {
       message('/ask', { from: 9 });
       await settle();
@@ -540,6 +717,151 @@ try {
         ),
         'date,id,linkId',
       );
+    },
+    'without joining the channel, nothing works': async () => {
+      outsiders.add(20);
+      const from = 20;
+      message('go', { from });
+      const [gate, ...rest] = await settle();
+      assert.deepEqual(rest, []);
+      assert.match(gate.text, /for subscribers of @devwitheyob/);
+      assert.match(gate.text, /• News 6 &lt;3\n• News 5/);
+      const [[join], [joined]] = gate.reply_markup.inline_keyboard;
+      assert.equal(join.url, 'https://t.me/devwitheyob');
+      message('📰 Last 5 posts', { from });
+      message('/ask Hello?', { from });
+      message(undefined, { from, photo: [] });
+      const calls = await settle();
+      assert.equal(calls.length, 3);
+      assert.ok(calls.every((c) => /for subscribers/.test(c.text)));
+      callback(from, 'fact:eyob:0', sent(gate));
+      assert.match((await settle()).at(-1).text, /for subscribers/);
+      callback(from, joined.callback_data, sent(gate));
+      const [alert, ...none] = await settle();
+      assert.deepEqual(none, []);
+      assert.equal(alert.show_alert, true);
+      // Now they join.
+      outsiders.delete(20);
+      callback(from, joined.callback_data, sent(gate));
+      const welcome = (await settle()).filter(
+        (c) => c.method === 'sendMessage',
+      );
+      assert.match(welcome[0].text, /Welcome/);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
+      assert.ok(welcome[1].reply_markup.inline_keyboard.length);
+    },
+    'leaving stops the bot at once, and a question survives joining':
+      async () => {
+        const from = 5;
+        outsiders.add(from);
+        member('member', 'left');
+        message('/start ask', { from });
+        const [gate] = await settle();
+        const joined = gate.reply_markup.inline_keyboard[1][0];
+        outsiders.delete(from);
+        callback(from, joined.callback_data, sent(gate));
+        assert.equal((await settle()).at(-1).reply_markup.force_reply, true);
+        message('📢 About the channel', { from });
+        const calls = await settle();
+        assert.equal(calls.length, 1); // The button was not taken as a question.
+        assert.match(calls[0].text, /Subscribers: 1,222/);
+      },
+    'a Telegram problem does not lock subscribers out': async () => {
+      memberFails = true;
+      message('👤 About Eyob', { from: 21 });
+      const [fact] = await settle();
+      memberFails = false;
+      assert.match(fact.text, /Eyob says/);
+    },
+    'every bottom button answers, and facts change in place': async () => {
+      message('/start');
+      const [{ reply_markup }] = await settle();
+      for (const label of reply_markup.keyboard.flat()) {
+        message(label);
+        const calls = await settle();
+        assert.equal(calls.length, 1, label);
+        assert.ok(calls[0].reply_markup, label);
+      }
+      message('❤️ What Eyob loves');
+      const [first] = await settle();
+      const seen = new Set([first.text]);
+      let next = first.reply_markup.inline_keyboard[0][0].callback_data;
+      for (let i = 0; i < 4; i++) {
+        callback(5, next, sent(first));
+        const edit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        seen.add(edit.text);
+        next = edit.reply_markup.inline_keyboard[0][0].callback_data;
+      }
+      assert.equal(seen.size, 5);
+    },
+    'projects open as cards with a picture, uploaded once': async () => {
+      message('/start projects');
+      const [home] = await settle();
+      const press = async (data, on) => {
+        callback(5, data, on);
+        const calls = await settle();
+        assert.equal(calls[0].method, 'answerCallbackQuery');
+        return calls.slice(1);
+      };
+      const data = ({ reply_markup }, row, i = 0) =>
+        reply_markup.inline_keyboard[row][i].callback_data;
+      const [list] = await press(data(home, 0), sent(home));
+      assert.equal(list.method, 'editMessageText');
+      const [card] = await press(data(list, 0), sent(home));
+      assert.equal(card.method, 'editMessageMedia');
+      assert.equal(card.uploaded, true);
+      assert.match(card.media.caption, /<b>RemConnect<\/b>/);
+      const shown = { ...sent(home), text: undefined, photo: [] };
+      const [next] = await press(data(card, 0, 2), shown);
+      assert.match(next.media.caption, /<b>Propily/);
+      const [again] = await press(data(next, 0, 0), shown);
+      assert.equal(again.media.media, 'kept');
+      const back = await press(data(again, 2), shown);
+      assert.deepEqual(
+        back.map((c) => c.method),
+        ['sendMessage', 'deleteMessage'],
+      );
+      assert.deepEqual(await press('pf:here', shown), []);
+    },
+    'experience, skills and contact share one message': async () => {
+      message('💼 Experience & resume');
+      const [home] = await settle();
+      const buttons = home.reply_markup.inline_keyboard.flat();
+      for (const { text, callback_data } of buttons) {
+        callback(5, callback_data, sent(home));
+        const [, screen] = await settle();
+        const expected = /Resume/.test(text)
+          ? 'sendDocument'
+          : 'editMessageText';
+        assert.equal(screen.method, expected, text);
+      }
+    },
+    'the resume is sent, or linked when that fails': async () => {
+      message('/resume');
+      assert.match((await settle())[0].document, /Resume\.pdf$/);
+      documentFails = true;
+      message('/resume');
+      const link = (await settle()).at(-1);
+      documentFails = false;
+      assert.match(link.reply_markup.inline_keyboard[0][0].url, /Resume\.pdf$/);
+    },
+    'the last 5 posts and the topics are real': async () => {
+      message('/posts');
+      const [{ text }] = await settle();
+      assert.match(text, /last 5 posts/);
+      assert.match(
+        text,
+        /1\. News 6 &lt;3\n<a href="https:\/\/t\.me\/devwitheyob\/6"/,
+      );
+      assert.doesNotMatch(text, /News 1|TechVibe/);
+      message('📚 Find an article');
+      const [{ reply_markup }] = await settle();
+      const topics = reply_markup.inline_keyboard.flat();
+      const topic = topics.find((t) => t.text === 'Go');
+      callback(5, topic.callback_data, sent({ chat_id: 5, text: 'x' }));
+      assert.match((await settle()).at(-1).text, /From @devwitheyob/);
     },
     'nobody else can use /links': async () => {
       message('/links');

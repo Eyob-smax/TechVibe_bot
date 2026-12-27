@@ -1,7 +1,19 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Observable } from 'rxjs';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Part } from '@google/genai';
+import {
+  ANSWER_PROMPT,
+  CHANGE_PROMPT,
+  NO_SPEECH,
+  POST_PROMPT,
+} from './writer-prompts.js';
+
+export interface Recording {
+  /** Base64. */
+  data: string;
+  mimeType: string;
+}
 
 interface AiStreamChunk {
   data: string;
@@ -430,19 +442,69 @@ export class AiService {
 
   constructor(private readonly config: ConfigService) {}
 
-  async correctGrammar(text: string): Promise<string> {
-    const response = await this.gemini().models.generateContent({
-      model: this.model(),
-      contents: text,
-      config: { systemInstruction: EDITOR_PROMPT, temperature: 0.2 },
-    });
+  correctGrammar(text: string): Promise<string> {
+    return this.write(EDITOR_PROMPT, [{ text }], 0.2);
+  }
+
+  /** A channel post from a voice note. */
+  writePost(recording: Recording): Promise<string> {
+    return this.write(POST_PROMPT, [{ inlineData: recording }]);
+  }
+
+  /** The answer to a follower's question from a voice note. */
+  writeAnswer(question: string, recording: Recording): Promise<string> {
+    return this.write(ANSWER_PROMPT, [
+      { text: `The question:\n${question}` },
+      { inlineData: recording },
+    ]);
+  }
+
+  /** The post with one change, asked for in writing or in a voice note. */
+  changePost(post: string, change: string | Recording): Promise<string> {
+    return this.write(CHANGE_PROMPT, [
+      { text: `The current post:\n${post}` },
+      typeof change === 'string'
+        ? { text: `What to change:\n${change}` }
+        : { inlineData: change },
+    ]);
+  }
+
+  private async write(
+    systemInstruction: string,
+    parts: Part[],
+    temperature = 0.4,
+  ): Promise<string> {
+    const response = await this.gemini()
+      .models.generateContent({
+        model: this.model(),
+        contents: [{ role: 'user', parts }],
+        config: { systemInstruction, temperature },
+      })
+      .catch((error: Error) => {
+        if (
+          /RESOURCE_EXHAUSTED|exceeded your current quota/i.test(error.message)
+        ) {
+          throw new Error(
+            "Google's limit on AI requests is reached. Wait a minute and send it again. If it still fails, today's free requests are used up.",
+          );
+        }
+        if (!/API[_ ]KEY[_ ]INVALID|API key not valid/i.test(error.message)) {
+          throw error;
+        }
+        throw new Error(
+          'Google does not accept the GOOGLE_AI_API_KEY in .env. Make a new key at https://aistudio.google.com/apikey',
+        );
+      });
     const finishReason = response.candidates?.[0]?.finishReason;
-    const corrected = response.text?.trim();
+    const text = response.text?.trim();
     // A reply that was cut short must never be offered as the whole post.
-    if (!corrected || (finishReason && String(finishReason) !== 'STOP')) {
+    if (!text || (finishReason && String(finishReason) !== 'STOP')) {
       throw new Error(`The AI gave no usable answer (${finishReason})`);
     }
-    return corrected;
+    if (text === NO_SPEECH) {
+      throw new Error('I could not hear any words in that recording.');
+    }
+    return text;
   }
 
   streamResponse(topic: string): Observable<AiStreamChunk> {

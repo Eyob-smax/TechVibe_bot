@@ -2,8 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
+import { mainKeyboard } from './utils/menu-buttons.js';
 import { CHANNEL_MENTION, TextEntity } from './utils/post-text.js';
-import { findSecret } from './utils/post-rules.js';
+import { DraftsService } from './drafts.service.js';
+import { ExpectationsService } from './expectations.service.js';
+import { VoiceMessage, VoiceService } from './voice.service.js';
+import { AiService } from '../ai/ai.service.js';
 import {
   answerPost,
   answerPrompt,
@@ -13,14 +17,11 @@ import {
   questionIn,
 } from './utils/question-text.js';
 
-const MAX_TEXT_LENGTH = 4096;
 const MAX_QUESTIONS_PER_HOUR = 5;
 const HOUR = 60 * 60 * 1000;
 const ANSWER_BUTTON = 'question:answer';
-const POST_BUTTON = 'answer:post';
-const DISCARD_BUTTON = 'answer:discard';
 
-interface TextMessage {
+interface TextMessage extends VoiceMessage {
   message_id: number;
   text?: string;
   entities?: TextEntity[];
@@ -39,26 +40,18 @@ const errorMessage = (error: unknown) =>
 export class QuestionsService {
   private readonly logger = new Logger(QuestionsService.name);
   private readonly adminId: number;
-  private readonly channelId: string;
   /** When each person last asked. Only in memory, and only against flooding. */
   private readonly asked = new Map<number, number[]>();
-  /**
-   * Whose next message is a question, or an answer to one. Telegram offers to
-   * reply when the bot asks for something, but people often just type instead.
-   */
-  private readonly expecting = new Map<
-    number,
-    { answerTo?: string; until: number }
-  >();
-  /** Drafts being handled or already posted: a double tap must not post twice. */
-  private readonly closed = new Set<number>();
 
   constructor(
     config: ConfigService,
     @InjectBot() private readonly bot: Telegraf,
+    private readonly drafts: DraftsService,
+    private readonly expectations: ExpectationsService,
+    private readonly voice: VoiceService,
+    private readonly ai: AiService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
-    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
 
   isAdmin(ctx: Context): boolean {
@@ -66,7 +59,7 @@ export class QuestionsService {
   }
 
   async prompt(ctx: Context) {
-    this.expect(ctx, undefined);
+    this.expectations.set(ctx, { kind: 'question' });
     await ctx.reply(ASK_PROMPT, {
       reply_markup: {
         force_reply: true,
@@ -97,25 +90,17 @@ export class QuestionsService {
    */
   async handleExpected(ctx: Context): Promise<boolean> {
     const message = ctx.message as unknown as TextMessage;
-    const expected = this.expecting.get(ctx.from?.id ?? 0);
-    if (!expected || expected.until < Date.now()) return false;
-    if (expected.answerTo === undefined) await this.receive(ctx, message.text);
-    else await this.draft(ctx, expected.answerTo, message);
+    const expected = this.expectations.get(ctx);
+    if (expected?.kind === 'question') await this.receive(ctx, message.text);
+    else if (expected?.kind === 'answer') {
+      await this.draft(ctx, expected.question, message);
+    } else return false;
     return true;
-  }
-
-  private expect(ctx: Context, answerTo: string | undefined) {
-    const now = Date.now();
-    for (const [id, { until }] of this.expecting) {
-      if (until < now) this.expecting.delete(id);
-    }
-    if (ctx.from)
-      this.expecting.set(ctx.from.id, { answerTo, until: now + HOUR });
   }
 
   /** Passes a follower's question on to the admin. */
   async receive(ctx: Context, text: string | undefined) {
-    this.expecting.delete(ctx.from?.id ?? 0);
+    this.expectations.clear(ctx);
     const question = text?.trim();
     if (!question) {
       await ctx.reply('I can only pass on text. Send /ask to try again.');
@@ -153,43 +138,27 @@ export class QuestionsService {
     }
     await ctx.reply(
       `Sent, without your name. If Eyob answers, it will be on ${CHANNEL_MENTION}.`,
+      // The question box hid the buttons.
+      mainKeyboard(),
     );
   }
 
-  /** Handles the buttons under a question or draft. Returns whether it was one of them. */
+  /** Handles Answer and Change. Returns whether it was one of them. */
   async handleButton(ctx: Context): Promise<boolean> {
     const query = ctx.callbackQuery;
-    if (!query || !('data' in query)) return false;
-    if (![ANSWER_BUTTON, POST_BUTTON, DISCARD_BUTTON].includes(query.data))
+    if (!query || !('data' in query) || query.data !== ANSWER_BUTTON) {
       return false;
-
+    }
+    const message = query.message as unknown as TextMessage | undefined;
     if (query.from.id !== this.adminId) {
       await ctx.answerCbQuery();
-      return true;
-    }
-    const draft = query.message as unknown as TextMessage | undefined;
-    if (!draft?.text) {
+    } else if (!message?.text) {
       // Telegram stops including the content of old messages.
       await ctx.answerCbQuery(
         'This message is too old. Use Reply on the question instead.',
       );
-      return true;
-    }
-    if (query.data === ANSWER_BUTTON) {
-      await this.askForAnswer(ctx, questionIn(draft));
-      return true;
-    }
-    if (this.closed.has(draft.message_id)) {
-      await ctx.answerCbQuery();
-      return true;
-    }
-
-    this.closed.add(draft.message_id);
-    if (query.data === DISCARD_BUTTON) {
-      await ctx.deleteMessage();
-      await ctx.answerCbQuery('Discarded.');
     } else {
-      await this.publish(ctx, draft);
+      await this.askForAnswer(ctx, questionIn(message));
     }
     return true;
   }
@@ -197,7 +166,7 @@ export class QuestionsService {
   private async askForAnswer(ctx: Context, question: string | undefined) {
     await ctx.answerCbQuery();
     if (!question) return;
-    this.expect(ctx, question);
+    this.expectations.set(ctx, { kind: 'answer', question });
     const { text, entities } = answerPrompt(question);
     await ctx.reply(text, {
       entities: entities as never,
@@ -210,63 +179,24 @@ export class QuestionsService {
   }
 
   private async draft(ctx: Context, question: string, message: TextMessage) {
-    const post = message.text
-      ? answerPost(question, message.text, message.entities)
+    let answer = message.text;
+    if (this.voice.isVoice(message)) {
+      answer = await this.voice.write(ctx, message, (recording) =>
+        this.ai.writeAnswer(question, recording),
+      );
+      // The reason is already in the chat, and the bot still waits.
+      if (!answer) return;
+    }
+    const post = answer
+      ? answerPost(question, answer, message.entities)
       : undefined;
     if (!post) {
-      await ctx.reply('Write your answer as text, so I can post it.');
+      await ctx.reply('Send your answer as text or a voice note.');
       return;
     }
-    if (post.text.length > MAX_TEXT_LENGTH) {
-      await ctx.reply(
-        `That is ${post.text.length - MAX_TEXT_LENGTH} characters too long for one post. Reply with a shorter answer.`,
-      );
-      return;
-    }
-    const secret = findSecret(post.text);
-    if (secret) {
-      await ctx.reply(
-        `🔑 This seems to contain ${secret}, so I did not make a post from it.`,
-      );
-      return;
-    }
-    // Kept until now, so an answer that was refused can simply be typed again.
-    this.expecting.delete(this.adminId);
-    await ctx.reply(post.text, {
-      entities: post.entities as never,
-      ...Markup.inlineKeyboard([
-        Markup.button.callback('Post it', POST_BUTTON),
-        Markup.button.callback('Change', ANSWER_BUTTON),
-        Markup.button.callback('Discard', DISCARD_BUTTON),
-      ]),
-    });
-  }
-
-  private async publish(ctx: Context, draft: TextMessage) {
-    let messageId: number;
-    try {
-      // The draft is the post: what you saw is exactly what goes out.
-      ({ message_id: messageId } = await this.bot.telegram.sendMessage(
-        this.channelId,
-        draft.text!,
-        { entities: draft.entities as never },
-      ));
-    } catch (error) {
-      this.logger.error(`Could not post an answer: ${errorMessage(error)}`);
-      this.closed.delete(draft.message_id);
-      await ctx.answerCbQuery('Failed to post. Try again.');
-      return;
-    }
-
-    // It is live now. Nothing below may suggest otherwise, or invite a repeat.
-    try {
-      await ctx.editMessageReplyMarkup(undefined);
-      await ctx.answerCbQuery('Posted.');
-      await ctx.reply(
-        `📣 Posted: https://t.me/${CHANNEL_MENTION.slice(1)}/${messageId}`,
-      );
-    } catch (error) {
-      this.logger.error(`Posted, but: ${errorMessage(error)}`);
+    // Kept otherwise, so an answer that was refused can simply be sent again.
+    if (await this.drafts.preview(ctx, post, ANSWER_BUTTON)) {
+      this.expectations.clear(ctx);
     }
   }
 
