@@ -94,6 +94,16 @@ The service starts the bot again when it crashes. When Telegram has not answered
 
 Run only one copy at a time: Telegram refuses a second one. Telegram keeps unread posts for 24 hours, so posts made while the computer is off for longer than that are missed.
 
+## Run in Docker (server)
+
+```bash
+cp .env.example .env && chmod 600 .env   # then fill it in
+docker compose up -d --build
+docker compose logs -f
+```
+
+No open ports or TLS certificates are needed (the bot uses long polling only), and `restart: unless-stopped` keeps it running across SSH logouts and reboots. Run only one copy at a time.
+
 ## Checks
 
 ```bash
