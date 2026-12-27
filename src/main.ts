@@ -60,7 +60,7 @@ try {
     },
     () => {
       logger.log(`🤖 @${bot.botInfo?.username} is running`);
-      void app.get(BotUpdate).publishCommands();
+      void app.get(BotUpdate).publishProfile();
     },
   );
 } catch (error) {
