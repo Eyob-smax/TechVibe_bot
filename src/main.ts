@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { getBotToken } from 'nestjs-telegraf';
 import { Telegraf, TelegramError } from 'telegraf';
 import { loadEnv } from './config/env.js';
+import { FreezeCheck } from './freeze-check.js';
 
 /** EX_CONFIG. The service file does not restart on this one: only you can fix it. */
 const EXIT_BAD_CONFIG = 78;
@@ -22,6 +23,9 @@ if (problems.length > 0) {
   logger.error(`Fix your .env file:\n  - ${problems.join('\n  - ')}`);
   process.exit(EXIT_BAD_CONFIG);
 }
+
+const freezeCheck = new FreezeCheck();
+freezeCheck.start();
 
 try {
   // Imported late: modules read the environment while they are being loaded.
@@ -41,6 +45,7 @@ try {
   logger.log(`HTTP API on port ${port}`);
 
   const bot = app.get<Telegraf>(getBotToken());
+  freezeCheck.watch(bot);
   // Resolves only when polling ends, so this is where the process waits.
   await bot.launch(
     {

@@ -88,6 +88,8 @@ systemctl --user restart techvibe-bot     # after changing .env
 systemctl --user disable --now techvibe-bot
 ```
 
+The service starts the bot again when it crashes. When Telegram has not answered for three minutes, the bot ends itself, so a frozen connection is restarted too.
+
 Run only one copy at a time: Telegram refuses a second one. Telegram keeps unread posts for 24 hours, so posts made while the computer is off for longer than that are missed.
 
 ## Checks
