@@ -1,17 +1,21 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Context, Markup } from 'telegraf';
+import { InjectBot } from 'nestjs-telegraf';
+import { Context, Markup, Telegraf } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ChannelInfoService } from './channel-info.service.js';
 import { REQUIRED_INVITES } from './utils/interview-question.js';
 import {
+  activityLabel,
   ContributorStat,
+  formatActivityLog,
   formatStatsReport,
   StatsRange,
   StatsReport,
 } from './utils/stats-format.js';
-import { redactSecrets } from './utils/trace.js';
+import { anonymizeActor, redactSecrets } from './utils/trace.js';
 
+const DEFAULT_ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_RECENT_ERRORS = 10;
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,13 +32,18 @@ const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 @Injectable()
-export class StatsService {
+export class StatsService implements OnModuleDestroy {
   private readonly logger = new Logger(StatsService.name);
   private readonly adminId: number;
+  private readonly intervalMs: number;
   private readonly startedAt = Date.now();
   private updatesHandled = 0;
   private errorsCount = 0;
   private totalLatencyMs = 0;
+  private alertsEnabled = true;
+  private flushTimer?: NodeJS.Timeout;
+  private readonly pendingCounts = new Map<string, number>();
+  private readonly pendingVisitors = new Set<string>();
   private readonly inflight = new Set<Promise<void>>();
   private readonly recentErrors: {
     at: string;
@@ -44,10 +53,40 @@ export class StatsService {
 
   constructor(
     config: ConfigService,
+    @InjectBot() private readonly bot: Telegraf,
     private readonly database: DatabaseService,
     private readonly channel: ChannelInfoService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
+    const rawInterval = Number(config.get<string>('ACTIVITY_LOG_INTERVAL_MS'));
+    this.intervalMs =
+      Number.isFinite(rawInterval) && rawInterval >= 1000
+        ? rawInterval
+        : DEFAULT_ACTIVITY_INTERVAL_MS;
+  }
+
+  onModuleDestroy() {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = undefined;
+    }
+  }
+
+  isAlertsEnabled(): boolean {
+    return this.alertsEnabled;
+  }
+
+  toggleAlerts(): boolean {
+    this.alertsEnabled = !this.alertsEnabled;
+    if (!this.alertsEnabled) {
+      if (this.flushTimer) {
+        clearTimeout(this.flushTimer);
+        this.flushTimer = undefined;
+      }
+      this.pendingCounts.clear();
+      this.pendingVisitors.clear();
+    }
+    return this.alertsEnabled;
   }
 
   recordUpdate(durationMs: number) {
@@ -112,6 +151,58 @@ export class StatsService {
   trackFrom(ctx: Context, event: string, target = ''): void {
     if (ctx.from?.id === this.adminId) return;
     this.track(event, target);
+    this.bufferActivity(ctx.from?.id, event, target);
+  }
+
+  private bufferActivity(
+    userId: number | undefined,
+    event: string,
+    target: string,
+  ): void {
+    if (!this.alertsEnabled) return;
+    const label = activityLabel(event, target);
+    if (!label) return;
+    this.pendingCounts.set(label, (this.pendingCounts.get(label) ?? 0) + 1);
+    this.pendingVisitors.add(anonymizeActor(userId, this.adminId));
+    if (!this.flushTimer) {
+      this.flushTimer = setTimeout(() => {
+        void this.flushActivity();
+      }, this.intervalMs);
+      this.flushTimer.unref();
+    }
+  }
+
+  async flushActivity(): Promise<boolean> {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = undefined;
+    }
+    if (!this.alertsEnabled || this.pendingCounts.size === 0) {
+      this.pendingCounts.clear();
+      this.pendingVisitors.clear();
+      return false;
+    }
+    const counts = Object.fromEntries(this.pendingCounts.entries());
+    const visitors = this.pendingVisitors.size;
+    this.pendingCounts.clear();
+    this.pendingVisitors.clear();
+    const windowMinutes = Math.max(1, Math.round(this.intervalMs / 60_000));
+    const html = formatActivityLog(visitors, counts, windowMinutes);
+    try {
+      await this.bot.telegram.sendMessage(this.adminId, html, {
+        ...HTML,
+        ...Markup.inlineKeyboard([
+          [
+            callback('📊 Full Stats', 'stats:7d'),
+            callback('🔕 Pause Alerts', 'stats:alerts:toggle'),
+          ],
+        ]),
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn(`Could not send activity log: ${errorMessage(error)}`);
+      return false;
+    }
   }
 
   async sendStats(ctx: Context, range: StatsRange = '7d') {
@@ -125,6 +216,31 @@ export class StatsService {
   async handleButton(ctx: Context): Promise<boolean> {
     const query = ctx.callbackQuery;
     const data = query && 'data' in query ? query.data : '';
+    if (data === 'stats:alerts:toggle') {
+      if (query?.from.id !== this.adminId) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      const on = this.toggleAlerts();
+      await ctx.answerCbQuery(
+        on ? '🔔 Activity alerts enabled.' : '🔕 Activity alerts paused.',
+      );
+      await ctx
+        .editMessageReplyMarkup({
+          inline_keyboard: [
+            [
+              callback('📊 Full Stats', 'stats:7d'),
+              callback(
+                on ? '🔕 Pause Alerts' : '🔔 Resume Alerts',
+                'stats:alerts:toggle',
+              ),
+            ],
+          ],
+        })
+        .catch(() => undefined);
+      return true;
+    }
+
     const match = /^stats:(7d|all)$/.exec(data);
     if (!match) return false;
 

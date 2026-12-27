@@ -62,8 +62,49 @@ const FEATURE_LABELS: Record<string, string> = {
   saved: 'Saved list (/saved)',
   bookmark_save: 'Bookmarks saved',
   recap: 'Weekly recap (/recap)',
+  submit_job: 'Submit a Job',
+  add_resource: 'Add a Resource',
+  contribute: 'Contribute menu',
   ask: 'Ask Eyob button',
 };
+
+export function activityLabel(
+  event: string,
+  target: string,
+): string | undefined {
+  if (event === 'feature') return FEATURE_LABELS[target] ?? target;
+  if (event === 'resource_cat') return `Resources (${target})`;
+  if (event === 'quiz_played') return 'Quiz polls played';
+  if (event === 'ask_sent') return 'Anonymous questions sent';
+  if (event === 'job_applied') return 'Job applications';
+  if (event === 'referral_unlock') return 'Referral unlocks';
+  if (event === 'gate_joined') return 'Joined channel';
+  if (event === 'search_miss') return 'Unmatched topic searches';
+  return undefined;
+}
+
+export function formatActivityLog(
+  visitors: number,
+  counts: Record<string, number>,
+  windowMinutes: number,
+): string {
+  const entries = Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const totalActions = entries.reduce((sum, [, count]) => sum + count, 0);
+  const shown = entries
+    .slice(0, 8)
+    .map(([label, count]) => `${escapeHtml(label)}: <b>${count}</b>`);
+  const extra = entries.length > 8 ? ` · +${entries.length - 8} more` : '';
+  return [
+    `📡 <b>Bot Activity</b> (last ${windowMinutes}m)`,
+    '',
+    `• <b>${visitors}</b> ${visitors === 1 ? 'visitor' : 'visitors'} · <b>${totalActions}</b> ${totalActions === 1 ? 'action' : 'actions'}`,
+    ...(shown.length > 0 ? [`• ${shown.join(' · ')}${extra}`] : []),
+    '',
+    '<i>Anonymous log · Built by @devwitheyob</i>',
+  ].join('\n');
+}
 
 const TOPIC_FILLER = new Set([
   'a',

@@ -172,6 +172,7 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
       if (!recap) {
         await ctx.reply(
           'Nothing new in the last 7 days yet (no articles, open jobs, resources, or quizzes).',
+          Markup.inlineKeyboard([[url('📢 Open the channel', CHANNEL_URL)]]),
         );
         return;
       }
@@ -193,6 +194,7 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
     if (!latest) {
       await ctx.reply(
         'No weekly recap is available yet. Check back Sunday evening!',
+        Markup.inlineKeyboard([[url('📢 Open the channel', CHANNEL_URL)]]),
       );
       return;
     }

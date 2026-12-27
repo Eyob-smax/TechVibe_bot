@@ -60,6 +60,7 @@ const ADMIN_COMMANDS = [
   { command: 'applicants', description: 'View applicants for a job' },
   { command: 'closejob', description: 'Close a job opening' },
   { command: 'recap', description: 'Preview & post the weekly recap' },
+  { command: 'admin', description: 'Open the admin control panel' },
 ];
 const ADMIN_HELP =
   '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
@@ -256,6 +257,16 @@ export class BotUpdate {
     await this.bookmarks.sendSaved(ctx);
   }
 
+  @Command('admin')
+  async onAdmin(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    await this.menu.sendAdminPanel(ctx);
+  }
+
   @Command('recap')
   async onRecap(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
@@ -402,7 +413,7 @@ export class BotUpdate {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
       `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
-      isPrivate(ctx) ? mainKeyboard() : undefined,
+      isPrivate(ctx) ? mainKeyboard(this.questions.isAdmin(ctx)) : undefined,
     );
   }
 

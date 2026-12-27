@@ -1,5 +1,7 @@
 import {
+  activityLabel,
   contributorFrom,
+  formatActivityLog,
   formatDuration,
   formatStatsReport,
   normalizeMissedTopic,
@@ -89,5 +91,31 @@ describe('stats helpers', () => {
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('Uptime: <b>1m 15s</b>');
     expect(html).toContain('DB ping: <b>28 ms</b>');
+  });
+
+  it('maps anonymous activity labels and renders zero-PII activity logs', () => {
+    expect(activityLabel('feature', 'jobs')).toBe('Jobs');
+    expect(activityLabel('feature', 'submit_job')).toBe('Submit a Job');
+    expect(activityLabel('resource_cat', 'books')).toBe('Resources (books)');
+    expect(activityLabel('search_miss', 'secret query')).toBe(
+      'Unmatched topic searches',
+    );
+    expect(activityLabel('gate_hit', '')).toBeUndefined();
+
+    const log = formatActivityLog(
+      3,
+      {
+        Jobs: 2,
+        'Resources (books)': 4,
+        'Bookmarks saved': 1,
+      },
+      5,
+    );
+    expect(log).toContain('Bot Activity</b> (last 5m)');
+    expect(log).toContain('<b>3</b> visitors · <b>7</b> actions');
+    expect(log).toContain(
+      'Resources (books): <b>4</b> · Jobs: <b>2</b> · Bookmarks saved: <b>1</b>',
+    );
+    expect(log).toContain('Anonymous log · Built by @devwitheyob');
   });
 });

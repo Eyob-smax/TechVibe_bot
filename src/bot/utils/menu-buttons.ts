@@ -5,17 +5,42 @@ export const CHANNEL_URL = `https://t.me/${CHANNEL_MENTION.slice(1)}`;
 
 /** The buttons under the text field. Telegram sends the label as a message. */
 export const MENU = {
-  projects: 'Projects',
-  experience: 'Experience & Resume',
   jobs: 'Jobs',
   resources: 'Resources',
   questions: 'Interview Questions',
-  posts: 'Last 5 Posts',
+  contribute: '➕ Contribute',
+  saved: '🔖 My Saved',
+  recap: '🗓 Weekly Recap',
   articles: 'Find an Article',
+  posts: 'Last 5 Posts',
+  projects: 'Projects',
+  experience: 'Experience & Resume',
   ask: 'Ask Eyob',
+  about: 'ℹ️ About',
 } as const;
 
-export const MENU_LABELS: string[] = Object.values(MENU);
+export const CONTRIBUTE_MENU = {
+  submitJob: '💼 Submit a Job',
+  addResource: '📚 Add a Resource',
+  addQuiz: '🧠 Add a Quiz',
+  back: '⬅️ Back',
+} as const;
+
+export const ADMIN_MENU = {
+  panel: '🛡️ Admin Panel',
+  stats: '📊 Bot Stats',
+  pending: '📋 Pending Queue',
+  links: '🔗 Join Links',
+  postJob: '💼 Post a Job',
+  applicants: '👥 Applicants',
+  alerts: '🔔 Activity Alerts',
+} as const;
+
+export const MENU_LABELS: string[] = [
+  ...Object.values(MENU),
+  ...Object.values(CONTRIBUTE_MENU),
+  ...Object.values(ADMIN_MENU),
+];
 
 /** Topics with several articles in the journal. */
 export const TOPICS = [
@@ -29,12 +54,35 @@ export const TOPICS = [
   'Go',
 ];
 
-export const mainKeyboard = () =>
+export const mainKeyboard = (isAdmin = false) =>
   Markup.keyboard([
-    [MENU.projects, MENU.experience],
+    ...(isAdmin ? [[ADMIN_MENU.panel, ADMIN_MENU.stats]] : []),
     [MENU.jobs, MENU.resources],
-    [MENU.questions, MENU.posts],
-    [MENU.articles, MENU.ask],
+    [MENU.questions, MENU.contribute],
+    [MENU.saved, MENU.recap],
+    [MENU.articles, MENU.posts],
+    [MENU.projects, MENU.experience],
+    [MENU.ask, MENU.about],
+  ])
+    .resize()
+    .persistent();
+
+export const contributeKeyboard = () =>
+  Markup.keyboard([
+    [CONTRIBUTE_MENU.submitJob, CONTRIBUTE_MENU.addResource],
+    [CONTRIBUTE_MENU.addQuiz, MENU.ask],
+    [CONTRIBUTE_MENU.back],
+  ])
+    .resize()
+    .persistent();
+
+export const adminKeyboard = () =>
+  Markup.keyboard([
+    [ADMIN_MENU.stats, ADMIN_MENU.pending],
+    [MENU.recap, ADMIN_MENU.links],
+    [ADMIN_MENU.postJob, ADMIN_MENU.applicants],
+    [CONTRIBUTE_MENU.addResource, CONTRIBUTE_MENU.addQuiz],
+    [ADMIN_MENU.alerts, CONTRIBUTE_MENU.back],
   ])
     .resize()
     .persistent();
