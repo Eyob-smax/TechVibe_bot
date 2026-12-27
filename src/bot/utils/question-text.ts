@@ -35,7 +35,7 @@ export const inboxMessage = (question: string): FormattedText =>
   quoting(
     INBOX_HEADER,
     question,
-    '\n\nPress Answer, then type your answer. You will see the post before it goes live.',
+    '\n\nPress Answer, then type your answer or send a voice note. You will see the post before it goes live.',
   );
 
 /** What the admin sees after pressing Answer. */

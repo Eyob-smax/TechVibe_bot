@@ -5,6 +5,8 @@ import { Context, Markup, Telegraf } from 'telegraf';
 import { CHANNEL_MENTION, TextEntity } from './utils/post-text.js';
 import { DraftsService } from './drafts.service.js';
 import { ExpectationsService } from './expectations.service.js';
+import { VoiceMessage, VoiceService } from './voice.service.js';
+import { AiService } from '../ai/ai.service.js';
 import {
   answerPost,
   answerPrompt,
@@ -18,7 +20,7 @@ const MAX_QUESTIONS_PER_HOUR = 5;
 const HOUR = 60 * 60 * 1000;
 const ANSWER_BUTTON = 'question:answer';
 
-interface TextMessage {
+interface TextMessage extends VoiceMessage {
   message_id: number;
   text?: string;
   entities?: TextEntity[];
@@ -45,6 +47,8 @@ export class QuestionsService {
     @InjectBot() private readonly bot: Telegraf,
     private readonly drafts: DraftsService,
     private readonly expectations: ExpectationsService,
+    private readonly voice: VoiceService,
+    private readonly ai: AiService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
   }
@@ -172,11 +176,19 @@ export class QuestionsService {
   }
 
   private async draft(ctx: Context, question: string, message: TextMessage) {
-    const post = message.text
-      ? answerPost(question, message.text, message.entities)
+    let answer = message.text;
+    if (this.voice.isVoice(message)) {
+      answer = await this.voice.write(ctx, message, (recording) =>
+        this.ai.writeAnswer(question, recording),
+      );
+      // The reason is already in the chat, and the bot still waits.
+      if (!answer) return;
+    }
+    const post = answer
+      ? answerPost(question, answer, message.entities)
       : undefined;
     if (!post) {
-      await ctx.reply('Write your answer as text, so I can post it.');
+      await ctx.reply('Send your answer as text or a voice note.');
       return;
     }
     // Kept otherwise, so an answer that was refused can simply be sent again.
