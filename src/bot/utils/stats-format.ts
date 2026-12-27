@@ -8,6 +8,7 @@ export interface ContributorStat {
   name: string;
   resources: number;
   questions: number;
+  jobs?: number;
   total: number;
 }
 
@@ -179,6 +180,9 @@ export function formatStatsReport(report: StatsReport): string {
               ? [
                   `${item.questions} ${item.questions === 1 ? 'quiz' : 'quizzes'}`,
                 ]
+              : []),
+            ...(item.jobs && item.jobs > 0
+              ? [`${item.jobs} ${item.jobs === 1 ? 'job' : 'jobs'}`]
               : []),
           ];
           return `${idx + 1}. <b>${escapeHtml(item.name)}</b> — ${item.total} approved (${parts.join(', ')})`;

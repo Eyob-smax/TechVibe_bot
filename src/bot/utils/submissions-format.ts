@@ -4,13 +4,14 @@ import {
   InterviewQuestionInput,
   validateQuestion,
 } from './interview-question.js';
+import { JobInput, parseJobInput } from './jobs-format.js';
 import {
   normalizeCategory,
   RESOURCE_CATEGORIES,
   ResourceInput,
 } from './resources-format.js';
 
-export type SubmissionKind = 'resource' | 'interview_question';
+export type SubmissionKind = 'resource' | 'interview_question' | 'job';
 
 export function findResourceSecret(data: ResourceInput): string | undefined {
   return findSecret(
@@ -23,6 +24,14 @@ export function findQuestionSecret(
 ): string | undefined {
   return findSecret(
     [data.question, ...data.options, data.explanation]
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+export function findJobSecret(data: JobInput): string | undefined {
+  return findSecret(
+    [data.title, data.location, data.details, data.compensation, data.deadline]
       .filter(Boolean)
       .join('\n'),
   );
@@ -64,6 +73,27 @@ export function formatQuestionReview(
     ...(data.explanation
       ? ['', `<b>Explanation:</b> ${escapeHtml(data.explanation)}`]
       : []),
+  ];
+  return lines.join('\n');
+}
+
+export function formatJobReview(
+  id: number,
+  data: JobInput,
+  contributor?: string,
+): string {
+  const lines = [
+    `📥 <b>Job submission #${id}</b>`,
+    '',
+    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
+    `<b>Title:</b> ${escapeHtml(data.title)}`,
+    `<b>Location:</b> ${escapeHtml(data.location)}`,
+    ...(data.compensation
+      ? [`<b>Compensation:</b> ${escapeHtml(data.compensation)}`]
+      : []),
+    ...(data.deadline ? [`<b>Deadline:</b> ${escapeHtml(data.deadline)}`] : []),
+    '',
+    escapeHtml(data.details),
   ];
   return lines.join('\n');
 }
@@ -118,4 +148,25 @@ export function parseStoredQuestion(
     explanation,
   });
   return checked.ok ? checked.data : undefined;
+}
+
+export function parseStoredJob(payload: unknown): JobInput | undefined {
+  if (!payload || typeof payload !== 'object') return;
+  const record = payload as Record<string, unknown>;
+  if (
+    typeof record.title !== 'string' ||
+    typeof record.location !== 'string' ||
+    typeof record.details !== 'string'
+  ) {
+    return;
+  }
+  const parts = [
+    record.title,
+    record.location,
+    record.details,
+    typeof record.compensation === 'string' ? record.compensation : '',
+    typeof record.deadline === 'string' ? record.deadline : '',
+  ];
+  const parsed = parseJobInput(parts.join(' | '));
+  return parsed.ok ? parsed.data : undefined;
 }

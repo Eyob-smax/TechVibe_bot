@@ -241,6 +241,7 @@ export class StatsService {
       };
       if (row.kind === 'resource') entry.resources += 1;
       else if (row.kind === 'interview_question') entry.questions += 1;
+      else if (row.kind === 'job') entry.jobs = (entry.jobs ?? 0) + 1;
       entry.total += 1;
       contribMap.set(name, entry);
     }

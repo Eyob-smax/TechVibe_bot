@@ -1,8 +1,11 @@
 import {
+  findJobSecret,
   findQuestionSecret,
   findResourceSecret,
+  formatJobReview,
   formatQuestionReview,
   formatResourceReview,
+  parseStoredJob,
   parseStoredQuestion,
   parseStoredResource,
 } from '../src/bot/utils/submissions-format.js';
@@ -109,5 +112,50 @@ describe('submissions format and validation', () => {
         correctOptionId: 5,
       }),
     ).toBeUndefined();
+  });
+
+  it('formats, checks secrets, and parses job submissions', () => {
+    const token = 'ghp_' + 'a1'.repeat(18);
+    expect(
+      findJobSecret({
+        title: 'Backend Dev',
+        location: 'Remote',
+        details: `Token ${token}`,
+      }),
+    ).toBe('a GitHub token');
+
+    const html = formatJobReview(
+      9,
+      {
+        title: 'React <Dev>',
+        location: 'Addis',
+        details: 'Build UI & APIs',
+        compensation: 'Paid',
+        deadline: 'Jan 20',
+      },
+      '@selam_dev',
+    );
+    expect(html).toContain('Job submission #9');
+    expect(html).toContain('<b>From:</b> @selam_dev');
+    expect(html).toContain('React &lt;Dev&gt;');
+    expect(html).toContain('Build UI &amp; APIs');
+    expect(html).toContain('Paid');
+    expect(html).toContain('Jan 20');
+
+    expect(
+      parseStoredJob({
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'Build React UI',
+        compensation: 'Paid',
+      }),
+    ).toEqual({
+      title: 'Frontend Dev',
+      location: 'Remote',
+      details: 'Build React UI',
+      compensation: 'Paid',
+      deadline: undefined,
+    });
+    expect(parseStoredJob({ title: 'Only title' })).toBeUndefined();
   });
 });

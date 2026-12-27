@@ -8,12 +8,16 @@ import type { InterviewQuestionInput } from './utils/interview-question.js';
 import { mainKeyboard } from './utils/menu-buttons.js';
 import { escapeHtml } from './utils/post-text.js';
 import type { ResourceInput } from './utils/resources-format.js';
+import { formatChannelJobPost, JobInput } from './utils/jobs-format.js';
 import { contributorFrom } from './utils/stats-format.js';
 import {
+  findJobSecret,
   findQuestionSecret,
   findResourceSecret,
+  formatJobReview,
   formatQuestionReview,
   formatResourceReview,
+  parseStoredJob,
   parseStoredQuestion,
   parseStoredResource,
   SubmissionKind,
@@ -34,6 +38,7 @@ const errorMessage = (error: unknown) =>
 export class SubmissionsService {
   private readonly logger = new Logger(SubmissionsService.name);
   private readonly adminId: number;
+  private readonly channelId: string;
   /** When each user last submitted. Only in memory, and only against flooding. */
   private readonly submitted = new Map<number, number[]>();
   /** Submissions currently being approved/rejected, guarding against double taps. */
@@ -46,6 +51,7 @@ export class SubmissionsService {
     private readonly expectations: ExpectationsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
+    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
 
   async submitResource(ctx: Context, data: ResourceInput) {
@@ -79,6 +85,23 @@ export class SubmissionsService {
       data,
       (id, contributor) => formatQuestionReview(id, data, contributor),
       '✅ Sent to Eyob for review. Once verified, it will appear in Interview Questions!',
+    );
+  }
+
+  async submitJob(ctx: Context, data: JobInput) {
+    const secret = findJobSecret(data);
+    if (secret) {
+      await ctx.reply(
+        `🔑 This seems to contain ${secret}, so I did not submit it.`,
+      );
+      return;
+    }
+    await this.enqueue(
+      ctx,
+      'job',
+      data,
+      (id, contributor) => formatJobReview(id, data, contributor),
+      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs and on the channel!',
     );
   }
 
@@ -143,7 +166,7 @@ export class SubmissionsService {
   private async enqueue(
     ctx: Context,
     kind: SubmissionKind,
-    payload: ResourceInput | InterviewQuestionInput,
+    payload: ResourceInput | InterviewQuestionInput | JobInput,
     formatCard: (id: number, contributor?: string) => string,
     confirmation: string,
   ) {
@@ -232,6 +255,7 @@ export class SubmissionsService {
             createdId: created.id,
             label: 'Resource',
             summary: resource.title,
+            createdJob: undefined,
           };
         }
 
@@ -248,6 +272,31 @@ export class SubmissionsService {
             createdId: created.id,
             label: 'Interview question',
             summary: question.question,
+            createdJob: undefined,
+          };
+        }
+
+        if (pending.kind === 'job') {
+          const job = parseStoredJob(pending.payload);
+          if (!job) {
+            throw new Error(`Invalid stored job submission #${id}`);
+          }
+          const created = await tx.job.create({
+            data: {
+              title: job.title,
+              location: job.location,
+              details: job.details,
+              compensation: job.compensation ?? null,
+              deadline: job.deadline ?? null,
+              status: 'open',
+            },
+          });
+          return {
+            status: 'approved' as const,
+            createdId: created.id,
+            label: 'Job',
+            summary: job.title,
+            createdJob: created,
           };
         }
 
@@ -257,6 +306,30 @@ export class SubmissionsService {
       if (result.status === 'already') {
         await ctx.answerCbQuery('Already reviewed.');
         return;
+      }
+
+      if (result.createdJob) {
+        try {
+          const applyUrl = `https://t.me/${ctx.botInfo.username}?start=apply-${result.createdJob.id}`;
+          const posted = await this.bot.telegram.sendMessage(
+            this.channelId,
+            formatChannelJobPost(result.createdJob),
+            {
+              ...HTML,
+              ...Markup.inlineKeyboard([
+                [Markup.button.url('📄 Apply Now', applyUrl)],
+              ]),
+            },
+          );
+          await this.database.job.update({
+            where: { id: result.createdJob.id },
+            data: { channelMessageId: posted.message_id },
+          });
+        } catch (error) {
+          this.logger.warn(
+            `Approved job #${result.createdJob.id} but failed to post to channel: ${errorMessage(error)}`,
+          );
+        }
       }
 
       this.logger.log(
@@ -320,6 +393,10 @@ export class SubmissionsService {
     if (kind === 'interview_question') {
       const parsed = parseStoredQuestion(payload);
       return parsed ? formatQuestionReview(id, parsed, contributor) : undefined;
+    }
+    if (kind === 'job') {
+      const parsed = parseStoredJob(payload);
+      return parsed ? formatJobReview(id, parsed, contributor) : undefined;
     }
     return undefined;
   }
