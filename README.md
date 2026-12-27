@@ -19,6 +19,8 @@ The topic words, spelling corrections and secret patterns are lists in `src/bot/
 
 In a private chat, the bot is for subscribers of the channel. Everyone else gets a link to join, the last posts, and an **I joined** button. It asks Telegram who is subscribed and remembers a yes for ten minutes, only in memory. If Telegram does not answer, people are let in.
 
+The bio and the text above the Start button are in `src/bot/utils/profile.ts`, and are set each time the bot starts. The picture there, `assets/welcome.png`, can only be changed by hand: in @BotFather, `/mybots`, Edit Bot, Edit Description Picture.
+
 Subscribers can:
 
 - **Use the buttons:** `/start` puts five buttons under the text field: projects, experience and resume, the last 5 posts, articles by topic, and the question box. Below the welcome, and with `/about`, are the channel and facts about Eyob. The facts are in `src/bot/utils/facts.ts`. The last posts come from the channel's public page, because bots cannot read a channel's history.
