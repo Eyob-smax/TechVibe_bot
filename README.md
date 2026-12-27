@@ -23,9 +23,9 @@ In a private chat, anyone can:
 
 ### Answering questions
 
-The admin gets each question as a message, without the sender. Reply to it with an answer, and the bot shows the finished post, with the question quoted above the answer and the `#sma` tag. It goes live only with **Post it**. To change the answer, reply to the question or the draft again.
+The admin gets each question as a message, without the sender. Press **Answer** under it (or use Telegram's Reply), type an answer, and the bot shows the finished post, with the question quoted above the answer and the `#sma` tag. It goes live only with **Post it**. **Change** under the preview starts the answer over.
 
-Who asked is not stored or logged. The bot keeps the sender's id in memory for an hour, only to limit each person to five questions an hour. The questions themselves exist only in the admin's chat.
+Who asked is not stored or logged. The bot keeps the sender's id in memory for an hour, only to limit each person to five questions an hour and to know that the message after `/ask` is the question. The questions themselves exist only in the admin's chat.
 
 ## Tags that control the bot
 

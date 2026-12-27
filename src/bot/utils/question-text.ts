@@ -10,24 +10,40 @@ export const QUESTION_TAG = '#sma';
 export const MAX_QUESTION_LENGTH = 1000;
 
 export const ASK_PROMPT =
-  'What do you want to ask? Reply to this message with your question.\n\nEyob gets the question without your name or username.';
+  'What do you want to ask? Type your question.\n\nEyob gets the question without your name or username.';
 
 const INBOX_HEADER = '📩 Anonymous question';
+const ANSWER_HEADER = '✍️ Type your answer to';
 const QUOTE_MARK = '❓ ';
 
-/** What the admin receives. Holds the question and nothing about who sent it. */
-export function inboxMessage(question: string): FormattedText {
-  const start = `${INBOX_HEADER}\n\n`;
+const quoting = (
+  header: string,
+  question: string,
+  end: string,
+): FormattedText => {
+  const start = `${header}\n\n`;
   return {
-    text: `${start}${question}\n\nReply to this message with your answer. You will see the post before it goes live.`,
+    text: `${start}${question}${end}`,
     entities: [
       { type: 'blockquote', offset: start.length, length: question.length },
     ],
   };
-}
+};
+
+/** What the admin receives. Holds the question and nothing about who sent it. */
+export const inboxMessage = (question: string): FormattedText =>
+  quoting(
+    INBOX_HEADER,
+    question,
+    '\n\nPress Answer, then type your answer. You will see the post before it goes live.',
+  );
+
+/** What the admin sees after pressing Answer. */
+export const answerPrompt = (question: string): FormattedText =>
+  quoting(ANSWER_HEADER, question, '');
 
 /**
- * Reads the question back out of an inbox message or a draft.
+ * Reads the question back out of an inbox message, an answer prompt or a draft.
  *
  * Nothing is stored: the messages in the admin's chat are the only copy, so
  * questions survive a restart and can be answered at any time.
@@ -37,7 +53,8 @@ export function questionIn(message: {
   entities?: TextEntity[];
 }): string | undefined {
   const { text = '', entities = [] } = message;
-  if (!text.startsWith(INBOX_HEADER) && !text.startsWith(QUOTE_MARK)) return;
+  const starts = [INBOX_HEADER, ANSWER_HEADER, QUOTE_MARK];
+  if (!starts.some((start) => text.startsWith(start))) return;
   const quote = entities.find((e) => e.type === 'blockquote');
   if (!quote) return;
   const quoted = text.slice(quote.offset, quote.offset + quote.length);

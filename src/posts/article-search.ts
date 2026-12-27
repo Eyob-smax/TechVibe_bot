@@ -9,6 +9,8 @@ const MAX_RESULTS = 5;
 const MAX_TITLE_LENGTH = 90;
 /** Shorter words match too much by their beginning: "java" is in "JavaScript". */
 const MIN_PREFIX_LENGTH = 5;
+/** Longer than this is a sentence, whose words turn up in any article. */
+const MAX_TOPIC_WORDS = 4;
 
 const singular = (word: string) =>
   word.length > 3 && word.endsWith('s') && !word.endsWith('ss')
@@ -18,8 +20,8 @@ const singular = (word: string) =>
 /** Words people wrap around a topic when they ask for it. */
 const FILLER = new Set(
   (
-    'a about an and any are article can do does explain find for from give hello hey hi how ' +
-    'i in is it me my of on or please post read send show tell thank thanks the there this to ' +
+    'a about also an and any are article can do does explain find for from get give good great hello hey hi how ' +
+    'i in is it just know like me my need nice not of ok on or please post read send show tell test thank thanks the there think this to very ' +
     'use using want what when which why with work you your'
   )
     .split(' ')
@@ -66,14 +68,16 @@ export function articleTitle(text: string): string {
  * The articles that best match a topic, best first.
  *
  * Only articles containing as many of the words as any other article does are
- * kept, so "docker caching" is not buried under everything about Docker.
+ * kept, so "docker caching" is not buried under everything about Docker. For a
+ * whole sentence, an article must have one of its words as title or tag.
  */
 export function searchArticles<T extends Article>(
   articles: T[],
   query: string,
 ): T[] {
-  const asked = [...new Set(wordsOf(query))];
-  const meaningful = asked.filter((word) => !FILLER.has(word));
+  const asked = wordsOf(query);
+  const isSentence = asked.length > MAX_TOPIC_WORDS;
+  const meaningful = [...new Set(asked)].filter((word) => !FILLER.has(word));
   if (meaningful.length === 0) return [];
 
   const indexed = articles.map((article) => ({
@@ -89,15 +93,16 @@ export function searchArticles<T extends Article>(
       .map(({ article, title, tags, body }) => {
         let found = 0;
         let score = 0;
+        let isAbout = false;
         for (const word of meaningful) {
-          const points =
-            (contains(title, word) ? 5 : 0) +
-            (contains(tags, word) ? 4 : 0) +
-            (contains(body, word) ? 1 : 0);
+          const topical =
+            (contains(title, word) ? 5 : 0) + (contains(tags, word) ? 4 : 0);
+          const points = topical + (contains(body, word) ? 1 : 0);
+          if (topical > 0) isAbout = true;
           if (points > 0) found += 1;
           score += points;
         }
-        return { article, found, score };
+        return { article, found: isAbout || !isSentence ? found : 0, score };
       })
       .filter(({ found }) => found > 0);
     const most = Math.max(0, ...scored.map(({ found }) => found));

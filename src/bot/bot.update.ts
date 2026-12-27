@@ -137,6 +137,8 @@ export class BotUpdate {
       return;
     }
 
+    if (await this.questions.handleExpected(ctx)) return;
+
     const found = await this.sendArticles(ctx, topic);
 
     let news: string[];
@@ -154,7 +156,9 @@ export class BotUpdate {
 
     if (news.length === 0 && !found) {
       await ctx.reply(
-        'I found no article or news about that. Send /ask to ask Eyob about it.',
+        this.questions.isAdmin(ctx)
+          ? 'I found no article or news about that. To answer a question, press Answer under it first.'
+          : 'I found no article or news about that. Try one topic, like Redis, or send /ask to ask Eyob.',
       );
     }
     for (const item of news) await ctx.replyWithHTML(item);

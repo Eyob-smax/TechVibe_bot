@@ -77,6 +77,18 @@ describe('article search', () => {
     ]);
   });
 
+  it('ignores ordinary sentences', () => {
+    const chat = article('Article of the day\n\nThe Pen Test\n\nJust try it.');
+    const query = 'read is good and this is just a test😁';
+    expect(searchArticles([...articles, chat], query)).toEqual([]);
+  });
+
+  it('finds the topic in a long question', () => {
+    expect(search('Can you explain to me how docker caching works?')).toEqual([
+      'Docker layer caching',
+    ]);
+  });
+
   it('matches whole words', () => {
     expect(search('java')).toEqual([]);
     expect(search('AI')).toEqual([]);
