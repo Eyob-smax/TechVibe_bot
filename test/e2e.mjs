@@ -29,12 +29,23 @@ let pageFails = false;
 /** People the fake Telegram says are not in the channel. */
 const outsiders = new Set();
 let memberFails = false;
+let documentFails = false;
 /** What the fake Gemini was sent. */
 const asked = [];
 
 const body = async (req) => {
   let raw = '';
   for await (const part of req) raw += part;
+  if (/^multipart/.test(req.headers['content-type'])) {
+    // An upload: keep the fields, and note that a file came along.
+    const fields = { uploaded: raw.includes('filename=') };
+    for (const [, name, value] of raw.matchAll(
+      /name="(\w+)"\r\n\r\n([^]*?)\r\n--/g,
+    )) {
+      fields[name] = /^[{[]/.test(value) ? JSON.parse(value) : value;
+    }
+    return fields;
+  }
   return raw ? JSON.parse(raw) : {};
 };
 
@@ -108,6 +119,13 @@ const server = createServer(async (req, res) => {
   }
   if (method === 'sendMessage' && data.chat_id === unreachable) {
     return fail(403, 'Forbidden: bot was blocked by the user');
+  }
+  if (method === 'sendDocument' && documentFails) {
+    return fail(400, 'Bad Request: failed to get HTTP URL content');
+  }
+  if (method === 'editMessageMedia') {
+    const photo = [{ file_id: 'small' }, { file_id: 'kept' }];
+    return ok({ message_id: 70, date: 1782000000, chat: CHANNEL, photo });
   }
   if (method === 'createChatInviteLink') {
     if (!data.name) return fail(400, 'Bad Request: no name');
@@ -729,7 +747,7 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 6);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -777,6 +795,57 @@ try {
         next = edit.reply_markup.inline_keyboard[0][0].callback_data;
       }
       assert.equal(seen.size, 5);
+    },
+    'projects open as cards with a picture, uploaded once': async () => {
+      message('/start projects');
+      const [home] = await settle();
+      const press = async (data, on) => {
+        callback(5, data, on);
+        const calls = await settle();
+        assert.equal(calls[0].method, 'answerCallbackQuery');
+        return calls.slice(1);
+      };
+      const data = ({ reply_markup }, row, i = 0) =>
+        reply_markup.inline_keyboard[row][i].callback_data;
+      const [list] = await press(data(home, 0), sent(home));
+      assert.equal(list.method, 'editMessageText');
+      const [card] = await press(data(list, 0), sent(home));
+      assert.equal(card.method, 'editMessageMedia');
+      assert.equal(card.uploaded, true);
+      assert.match(card.media.caption, /<b>RemConnect<\/b>/);
+      const shown = { ...sent(home), text: undefined, photo: [] };
+      const [next] = await press(data(card, 0, 2), shown);
+      assert.match(next.media.caption, /<b>Propily/);
+      const [again] = await press(data(next, 0, 0), shown);
+      assert.equal(again.media.media, 'kept');
+      const back = await press(data(again, 2), shown);
+      assert.deepEqual(
+        back.map((c) => c.method),
+        ['sendMessage', 'deleteMessage'],
+      );
+      assert.deepEqual(await press('pf:here', shown), []);
+    },
+    'experience, skills and contact share one message': async () => {
+      message('💼 Experience & resume');
+      const [home] = await settle();
+      const buttons = home.reply_markup.inline_keyboard.flat();
+      for (const { text, callback_data } of buttons) {
+        callback(5, callback_data, sent(home));
+        const [, screen] = await settle();
+        const expected = /Resume/.test(text)
+          ? 'sendDocument'
+          : 'editMessageText';
+        assert.equal(screen.method, expected, text);
+      }
+    },
+    'the resume is sent, or linked when that fails': async () => {
+      message('/resume');
+      assert.match((await settle())[0].document, /Resume\.pdf$/);
+      documentFails = true;
+      message('/resume');
+      const link = (await settle()).at(-1);
+      documentFails = false;
+      assert.match(link.reply_markup.inline_keyboard[0][0].url, /Resume\.pdf$/);
     },
     'the last 5 posts and the topics are real': async () => {
       message('/posts');
