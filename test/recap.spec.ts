@@ -132,4 +132,32 @@ describe('weekly recap format', () => {
     );
     expect(html).toContain('#TechVibe #WeeklyRecap');
   });
+
+  it('clamps very long titles so the weekly recap stays under Telegram 4096 limit', () => {
+    const longTitle = 'Architecture '.repeat(40);
+    const html = formatWeeklyRecap(
+      {
+        articles: Array.from({ length: 10 }, (_, i) => ({
+          post: `Article ${i}: ${longTitle}\nBody`,
+          post_link: `https://t.me/devwitheyob/${i + 1}`,
+        })),
+        jobs: Array.from({ length: 6 }, (_, i) => ({
+          id: i + 1,
+          title: `Role ${i}: ${longTitle}`,
+          location: 'Remote '.repeat(20),
+        })),
+        resources: Array.from({ length: 8 }, (_, i) => ({
+          title: `Res ${i}: ${longTitle}`,
+          url: `https://example.com/${i}`,
+          category: 'links',
+        })),
+        newQuestionsCount: 5,
+        botUsername: 'tv_bot',
+      },
+      'A busy week across backend, infra, and hiring.',
+    );
+
+    expect(html.length).toBeLessThan(4096);
+    expect(html).toContain('…');
+  });
 });

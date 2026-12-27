@@ -44,7 +44,10 @@ export function articleInlineResult(
 ): InlineQueryResultArticle {
   const title = articleTitle(article.post);
   const excerpt = articleExcerpt(article.post);
-  const key = article.post_link ?? `${title}-${article.date.getTime()}`;
+  const key =
+    article.id !== undefined
+      ? String(article.id)
+      : (article.post_link ?? `${title}-${article.date.getTime()}`);
 
   return {
     type: 'article',

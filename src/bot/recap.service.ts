@@ -76,21 +76,21 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
     try {
       const existing = await this.database.weeklyRecap.findUnique({
         where: { weekKey },
-        select: { sentToAdminAt: true },
+        select: { sentToAdminAt: true, postedMessageId: true },
       });
-      if (existing?.sentToAdminAt) return false;
+      if (existing?.sentToAdminAt || existing?.postedMessageId) return false;
 
       const recap = await this.getOrGenerate(weekKey, false);
       if (!recap || recap.itemCount === 0) return false;
 
-      await this.database.weeklyRecap.update({
-        where: { weekKey },
-        data: { sentToAdminAt: now },
-      });
-
       await this.bot.telegram.sendMessage(this.adminId, recap.html, {
         ...HTML,
         ...Markup.inlineKeyboard(this.adminButtons(weekKey, false)),
+      });
+
+      await this.database.weeklyRecap.update({
+        where: { weekKey },
+        data: { sentToAdminAt: now },
       });
       return true;
     } catch (error) {
@@ -234,13 +234,21 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
         });
         return true;
       }
-      await ctx.editMessageText(recap.html, {
-        ...HTML,
-        ...Markup.inlineKeyboard(
-          this.adminButtons(weekKey, recap.postedMessageId !== null),
-        ),
-      });
-      await ctx.answerCbQuery('Regenerated!');
+      try {
+        await ctx.editMessageText(recap.html, {
+          ...HTML,
+          ...Markup.inlineKeyboard(
+            this.adminButtons(weekKey, recap.postedMessageId !== null),
+          ),
+        });
+        await ctx.answerCbQuery('Regenerated!');
+      } catch (error) {
+        if (/message is not modified/i.test(errorMessage(error))) {
+          await ctx.answerCbQuery('Already up to date.');
+          return true;
+        }
+        throw error;
+      }
       return true;
     }
 

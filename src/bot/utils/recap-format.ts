@@ -6,6 +6,14 @@ export const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 export const RECAP_SUNDAY_HOUR_EAT = 18;
 export const MAX_SUMMARY_LENGTH = 220;
 const MAX_PROMPT_INPUT_LENGTH = 1500;
+const MAX_ITEM_TITLE_LENGTH = 80;
+const MAX_LOCATION_LENGTH = 35;
+
+const clampText = (text: string, max = MAX_ITEM_TITLE_LENGTH): string => {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
+};
 
 export interface RecapArticle {
   post: string;
@@ -143,7 +151,7 @@ export function formatWeeklyRecap(input: RecapInput, summary?: string): string {
 
   if (input.articles.length > 0) {
     const lines = input.articles.map((a) => {
-      const title = escapeHtml(articleTitle(a.post));
+      const title = escapeHtml(clampText(articleTitle(a.post)));
       return a.post_link
         ? `• <a href="${escapeHtml(a.post_link)}">${title}</a>`
         : `• <b>${title}</b>`;
@@ -153,8 +161,8 @@ export function formatWeeklyRecap(input: RecapInput, summary?: string): string {
 
   if (input.jobs.length > 0) {
     const lines = input.jobs.map((j) => {
-      const title = escapeHtml(j.title);
-      const loc = escapeHtml(j.location);
+      const title = escapeHtml(clampText(j.title));
+      const loc = escapeHtml(clampText(j.location, MAX_LOCATION_LENGTH));
       return input.botUsername
         ? `• <a href="https://t.me/${escapeHtml(input.botUsername)}?start=apply-${j.id}">${title}</a> (${loc})`
         : `• <b>${title}</b> (${loc})`;
@@ -164,7 +172,7 @@ export function formatWeeklyRecap(input: RecapInput, summary?: string): string {
 
   if (input.resources.length > 0) {
     const lines = input.resources.map((r) => {
-      const title = escapeHtml(r.title);
+      const title = escapeHtml(clampText(r.title));
       return r.url
         ? `• <a href="${escapeHtml(r.url)}">${title}</a>`
         : `• ${title}`;

@@ -66,10 +66,14 @@ export class ResourcesService {
     const isAdmin = this.questions.isAdmin(ctx);
     if (data === 'res:home') {
       const screen = await this.buildHomeScreen(isAdmin);
-      await ctx.editMessageText(screen.text, {
-        ...HTML,
-        reply_markup: { inline_keyboard: screen.buttons },
-      });
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          reply_markup: { inline_keyboard: screen.buttons },
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
       return true;
     }
 
@@ -96,10 +100,14 @@ export class ResourcesService {
       isAdmin,
       savedIds,
     );
-    await ctx.editMessageText(screen.text, {
-      ...HTML,
-      reply_markup: { inline_keyboard: screen.buttons },
-    });
+    try {
+      await ctx.editMessageText(screen.text, {
+        ...HTML,
+        reply_markup: { inline_keyboard: screen.buttons },
+      });
+    } catch (error) {
+      if (!/message is not modified/i.test(errorMessage(error))) throw error;
+    }
     return true;
   }
 

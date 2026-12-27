@@ -174,7 +174,11 @@ export class BookmarksService {
       reply_markup: { inline_keyboard: screen.buttons },
     };
     if (edit) {
-      await ctx.editMessageText(screen.text, extra);
+      try {
+        await ctx.editMessageText(screen.text, extra);
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
     } else {
       await ctx.reply(screen.text, extra);
     }

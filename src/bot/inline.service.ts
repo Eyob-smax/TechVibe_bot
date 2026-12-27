@@ -84,7 +84,8 @@ export class InlineService {
         orderBy: { date: 'desc' },
         include: { PostTag: { include: { Tag: true } } },
       });
-      return latest.map(({ post, post_link, date, PostTag }) => ({
+      return latest.map(({ id, post, post_link, date, PostTag }) => ({
+        id,
         post,
         post_link,
         date,

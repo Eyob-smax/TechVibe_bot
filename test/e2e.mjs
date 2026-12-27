@@ -1638,8 +1638,30 @@ try {
         assert.equal(sub1.text, adminRecap.text);
         assert.equal(sub2.text, adminRecap.text);
 
-        // 3. Admin posts to channel; double-tap does not post twice.
+        // 3. Non-admin cannot post/regenerate/discard via recap buttons.
         const previewMsg = sent(adminRecap, 301);
+        callback(5, postBtn.callback_data, previewMsg);
+        const blockedCalls = await settle();
+        assert.equal(
+          blockedCalls.filter((c) => c.chat_id === '@devwitheyob').length,
+          0,
+        );
+
+        // 4. Regenerating when AI fails falls back cleanly to a deterministic 1-sentence summary.
+        const regenBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:regen:'));
+        assert.ok(regenBtn);
+        geminiReply = 'QUOTA';
+        callback(ADMIN, regenBtn.callback_data, previewMsg);
+        const regenEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.ok(regenEdit);
+        assert.match(regenEdit.text, /This week on @devwitheyob:/);
+        assert.match(regenEdit.text, /2 resources and 5 new interview quizzes/);
+
+        // 5. Admin posts to channel; double-tap does not post twice.
         callback(ADMIN, postBtn.callback_data, previewMsg);
         const postCalls = await settle();
         const channelPosts = postCalls.filter(
@@ -1653,6 +1675,14 @@ try {
           secondCalls.filter((c) => c.chat_id === '@devwitheyob').length,
           0,
         );
+
+        // 6. Discard button deletes a preview message.
+        const discardBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:discard:'));
+        assert.ok(discardBtn);
+        callback(ADMIN, discardBtn.callback_data, previewMsg);
+        assert.ok((await settle()).some((c) => c.method === 'deleteMessage'));
 
         geminiReply = null;
       },
