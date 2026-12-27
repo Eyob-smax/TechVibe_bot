@@ -17,7 +17,11 @@ It also follows these rules, which `/rules` lists in Telegram:
 
 The topic words, spelling corrections and secret patterns are lists in `src/bot/utils/post-rules.ts`.
 
-In a private chat, anyone can:
+In a private chat, the bot is for subscribers of the channel. Everyone else gets a link to join, the last posts, and an **I joined** button. It asks Telegram who is subscribed and remembers a yes for ten minutes, only in memory. If Telegram does not answer, people are let in.
+
+Subscribers can:
+
+- **Use the buttons:** `/start` puts six buttons under the text field: the last 5 posts, articles by topic, facts about Eyob, what Eyob loves, the channel, and the question box. The facts are in `src/bot/utils/facts.ts`. The last posts come from the channel's public page, because bots cannot read a channel's history.
 
 - **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
 - **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
@@ -40,13 +44,13 @@ Who asked is not stored or logged. The bot keeps the sender's id in memory for a
 
 ## Tags that control the bot
 
-| Tag in the post | Effect |
-| --- | --- |
-| `#ArticleOfTheDay` | Save the post to the journal |
-| `#save` | Save it even without `#ArticleOfTheDay` |
-| `#skip` | Do not save it |
-| `#gupdate` | Suggest a grammar fix |
-| `#notag` | Do not add the footer |
+| Tag in the post    | Effect                                  |
+| ------------------ | --------------------------------------- |
+| `#ArticleOfTheDay` | Save the post to the journal            |
+| `#save`            | Save it even without `#ArticleOfTheDay` |
+| `#skip`            | Do not save it                          |
+| `#gupdate`         | Suggest a grammar fix                   |
+| `#notag`           | Do not add the footer                   |
 
 All of these except `#ArticleOfTheDay` are removed from the published post. Lines made only of tags move to the footer; tags inside a sentence stay where they are.
 
