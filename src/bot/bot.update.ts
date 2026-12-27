@@ -31,6 +31,8 @@ import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import { ReferralsService } from './referrals.service.js';
 import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
+import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
@@ -47,9 +49,10 @@ const ADMIN_COMMANDS = [
   { command: 'addquestion', description: 'Add an interview question' },
   { command: 'delquestion', description: 'Delete an interview question by id' },
   { command: 'pending', description: 'Review pending user submissions' },
+  { command: 'stats', description: 'Bot usage, contributors, and health' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -85,6 +88,7 @@ export class BotUpdate {
     private readonly interviewQuestions: InterviewQuestionsService,
     private readonly referrals: ReferralsService,
     private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -107,7 +111,15 @@ export class BotUpdate {
   /** Before everything else: in private, the bot is for subscribers only. */
   @Use()
   async onUpdate(@Ctx() ctx: Context, @Next() next: () => Promise<void>) {
-    if (await this.subscription.admit(ctx)) await next();
+    const start = performance.now();
+    try {
+      if (await this.subscription.admit(ctx)) await next();
+    } catch (error) {
+      this.stats.recordError();
+      throw error;
+    } finally {
+      this.stats.recordUpdate(performance.now() - start);
+    }
   }
 
   // Before the rest: @Hears and @Command also match channel posts, so a post
@@ -131,6 +143,7 @@ export class BotUpdate {
     if (await this.resources.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.submissions.handleButton(ctx)) return;
+    if (await this.stats.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
@@ -229,6 +242,16 @@ export class BotUpdate {
     await this.submissions.handlePendingCommand(ctx);
   }
 
+  @Command('stats')
+  async onStats(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    await this.stats.sendStats(ctx);
+  }
+
   @Command('delquestion')
   async onDelQuestion(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
@@ -319,6 +342,12 @@ export class BotUpdate {
     if (await this.interviewQuestions.handleExpected(ctx)) return;
 
     const found = await this.sendArticles(ctx, topic);
+    if (found) {
+      this.stats.trackFrom(ctx, 'feature', 'article_search');
+    } else {
+      const missed = normalizeMissedTopic(topic);
+      if (missed) this.stats.trackFrom(ctx, 'search_miss', missed);
+    }
 
     let news: string[];
     try {

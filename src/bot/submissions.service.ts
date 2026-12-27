@@ -8,6 +8,7 @@ import type { InterviewQuestionInput } from './utils/interview-question.js';
 import { mainKeyboard } from './utils/menu-buttons.js';
 import { escapeHtml } from './utils/post-text.js';
 import type { ResourceInput } from './utils/resources-format.js';
+import { contributorFrom } from './utils/stats-format.js';
 import {
   findQuestionSecret,
   findResourceSecret,
@@ -59,7 +60,7 @@ export class SubmissionsService {
       ctx,
       'resource',
       data,
-      (id) => formatResourceReview(id, data),
+      (id, contributor) => formatResourceReview(id, data, contributor),
       '✅ Sent to Eyob for review. Once verified, it will appear in Resources!',
     );
   }
@@ -76,7 +77,7 @@ export class SubmissionsService {
       ctx,
       'interview_question',
       data,
-      (id) => formatQuestionReview(id, data),
+      (id, contributor) => formatQuestionReview(id, data, contributor),
       '✅ Sent to Eyob for review. Once verified, it will appear in Interview Questions!',
     );
   }
@@ -128,7 +129,12 @@ export class SubmissionsService {
       `📋 ${total} pending ${total === 1 ? 'submission' : 'submissions'} waiting for review${total > pending.length ? ` (showing oldest ${pending.length})` : ''}:`,
     );
     for (const item of pending) {
-      const card = this.formatStoredCard(item.id, item.kind, item.payload);
+      const card = this.formatStoredCard(
+        item.id,
+        item.kind,
+        item.payload,
+        item.contributor ?? undefined,
+      );
       if (!card) continue;
       await this.sendReviewCard(item.id, card);
     }
@@ -138,7 +144,7 @@ export class SubmissionsService {
     ctx: Context,
     kind: SubmissionKind,
     payload: ResourceInput | InterviewQuestionInput,
-    formatCard: (id: number) => string,
+    formatCard: (id: number, contributor?: string) => string,
     confirmation: string,
   ) {
     const sender = ctx.from?.id ?? 0;
@@ -149,10 +155,16 @@ export class SubmissionsService {
       return;
     }
 
+    const contributor = contributorFrom(ctx.from) ?? null;
     let createdId: number;
     try {
       const created = await this.database.pendingSubmission.create({
-        data: { kind, payload: payload as object, status: 'pending' },
+        data: {
+          kind,
+          payload: payload as object,
+          contributor,
+          status: 'pending',
+        },
       });
       createdId = created.id;
     } catch (error) {
@@ -165,7 +177,10 @@ export class SubmissionsService {
     }
 
     try {
-      await this.sendReviewCard(createdId, formatCard(createdId));
+      await this.sendReviewCard(
+        createdId,
+        formatCard(createdId, contributor ?? undefined),
+      );
     } catch (error) {
       this.submitted.get(sender)?.pop();
       await this.database.pendingSubmission
@@ -292,14 +307,15 @@ export class SubmissionsService {
     id: number,
     kind: string,
     payload: unknown,
+    contributor?: string,
   ): string | undefined {
     if (kind === 'resource') {
       const parsed = parseStoredResource(payload);
-      return parsed ? formatResourceReview(id, parsed) : undefined;
+      return parsed ? formatResourceReview(id, parsed, contributor) : undefined;
     }
     if (kind === 'interview_question') {
       const parsed = parseStoredQuestion(payload);
-      return parsed ? formatQuestionReview(id, parsed) : undefined;
+      return parsed ? formatQuestionReview(id, parsed, contributor) : undefined;
     }
     return undefined;
   }

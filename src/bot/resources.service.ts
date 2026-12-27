@@ -4,6 +4,7 @@ import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
 import {
   normalizeCategory,
   parseResourceInput,
@@ -36,6 +37,7 @@ export class ResourcesService {
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
     private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -73,6 +75,7 @@ export class ResourcesService {
     if (!match) return true;
     const category = normalizeCategory(match[1]);
     if (!category) return true;
+    this.stats.trackFrom(ctx, 'resource_cat', category);
 
     const page = Number(match[2]) || 0;
     const items = await this.database.resource.findMany({

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import { Context, Input, Markup } from 'telegraf';
+import { StatsService } from '../stats.service.js';
 import {
   contactScreen,
   educationScreen,
@@ -28,6 +29,8 @@ export class PortfolioService {
   /** Pictures Telegram already has, so each is uploaded once. */
   private readonly uploaded = new Map<string, string>();
 
+  constructor(private readonly stats: StatsService) {}
+
   async sendProjects(ctx: Context) {
     await this.send(ctx, projectsHome());
   }
@@ -38,6 +41,7 @@ export class PortfolioService {
 
   /** Telegram fetches the file, so it is always the one on the website. */
   async sendResume(ctx: Context) {
+    this.stats.trackFrom(ctx, 'feature', 'resume');
     try {
       await ctx.replyWithDocument(Input.fromURL(RESUME_URL), {
         caption: '📄 Eyob Simachew, full-stack engineer, backend focused',

@@ -5,6 +5,7 @@ import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ReferralsService } from './referrals.service.js';
 import { SubmissionsService } from './submissions.service.js';
+import { StatsService } from './stats.service.js';
 import {
   FREE_PREVIEW_COUNT,
   parseQuestionInput,
@@ -48,6 +49,7 @@ export class InterviewQuestionsService {
     private readonly questions: QuestionsService,
     private readonly referrals: ReferralsService,
     private readonly submissions: SubmissionsService,
+    private readonly stats: StatsService,
   ) {}
 
   async sendHome(ctx: Context) {
@@ -352,6 +354,7 @@ export class InterviewQuestionsService {
       ...(q.explanation ? { explanation: q.explanation } : {}),
       ...Markup.inlineKeyboard(buttons),
     });
+    this.stats.trackFrom(ctx, 'quiz_played');
   }
 
   private async sendLockScreen(ctx: Context) {

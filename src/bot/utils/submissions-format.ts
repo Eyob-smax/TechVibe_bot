@@ -28,10 +28,15 @@ export function findQuestionSecret(
   );
 }
 
-export function formatResourceReview(id: number, data: ResourceInput): string {
+export function formatResourceReview(
+  id: number,
+  data: ResourceInput,
+  contributor?: string,
+): string {
   const lines = [
     `📥 <b>Resource submission #${id}</b>`,
     '',
+    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
     `<b>Category:</b> ${RESOURCE_CATEGORIES[data.category]}`,
     `<b>Title:</b> ${escapeHtml(data.title)}`,
     ...(data.url ? [`<b>URL:</b> ${escapeHtml(data.url)}`] : []),
@@ -43,6 +48,7 @@ export function formatResourceReview(id: number, data: ResourceInput): string {
 export function formatQuestionReview(
   id: number,
   data: InterviewQuestionInput,
+  contributor?: string,
 ): string {
   const options = data.options.map(
     (option, index) =>
@@ -51,6 +57,7 @@ export function formatQuestionReview(
   const lines = [
     `📥 <b>Interview question submission #${id}</b>`,
     '',
+    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
     `<b>Q:</b> ${escapeHtml(data.question)}`,
     '',
     ...options,

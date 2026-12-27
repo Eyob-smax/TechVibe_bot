@@ -6,6 +6,7 @@ import { PortfolioService } from './portfolio/portfolio.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ResourcesService } from './resources.service.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
+import { StatsService } from './stats.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -36,6 +37,7 @@ export class MenuService {
     private readonly portfolio: PortfolioService,
     private readonly resources: ResourcesService,
     private readonly interviewQuestions: InterviewQuestionsService,
+    private readonly stats: StatsService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -67,18 +69,25 @@ export class MenuService {
     this.expectations.clear(ctx);
     switch (label) {
       case MENU.projects:
+        this.stats.trackFrom(ctx, 'feature', 'projects');
         return this.portfolio.sendProjects(ctx);
       case MENU.experience:
+        this.stats.trackFrom(ctx, 'feature', 'experience');
         return this.portfolio.sendExperience(ctx);
       case MENU.resources:
+        this.stats.trackFrom(ctx, 'feature', 'resources');
         return this.resources.sendHome(ctx);
       case MENU.questions:
+        this.stats.trackFrom(ctx, 'feature', 'questions');
         return this.interviewQuestions.sendHome(ctx);
       case MENU.posts:
+        this.stats.trackFrom(ctx, 'feature', 'posts');
         return this.sendPosts(ctx);
       case MENU.articles:
+        this.stats.trackFrom(ctx, 'feature', 'articles');
         return this.sendTopics(ctx);
       case MENU.ask:
+        this.stats.trackFrom(ctx, 'feature', 'ask');
         return this.questions.prompt(ctx);
     }
   }

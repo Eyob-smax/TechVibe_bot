@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
+import { StatsService } from './stats.service.js';
 import { isChannel } from './utils/channel.js';
 import {
   FREE_PREVIEW_COUNT,
@@ -23,6 +24,7 @@ export class ReferralsService {
     config: ConfigService,
     @InjectBot() private readonly bot: Telegraf,
     private readonly database: DatabaseService,
+    private readonly stats: StatsService,
   ) {
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
@@ -95,6 +97,7 @@ export class ReferralsService {
       where: { referralId: referral.id },
     });
     if (count === REQUIRED_INVITES) {
+      this.stats.track('referral_unlock');
       try {
         await this.bot.telegram.sendMessage(
           Number(referral.userId),

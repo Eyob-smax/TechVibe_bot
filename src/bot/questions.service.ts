@@ -7,6 +7,7 @@ import { CHANNEL_MENTION, TextEntity } from './utils/post-text.js';
 import { DraftsService } from './drafts.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { VoiceMessage, VoiceService } from './voice.service.js';
+import { StatsService } from './stats.service.js';
 import { AiService } from '../ai/ai.service.js';
 import {
   answerPost,
@@ -50,6 +51,7 @@ export class QuestionsService {
     private readonly expectations: ExpectationsService,
     private readonly voice: VoiceService,
     private readonly ai: AiService,
+    private readonly stats: StatsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
   }
@@ -136,6 +138,7 @@ export class QuestionsService {
       await ctx.reply('I could not deliver your question. Try again later.');
       return;
     }
+    this.stats.trackFrom(ctx, 'ask_sent');
     await ctx.reply(
       `Sent, without your name. If Eyob answers, it will be on ${CHANNEL_MENTION}.`,
       // The question box hid the buttons.
