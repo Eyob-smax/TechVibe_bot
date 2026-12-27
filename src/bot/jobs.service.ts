@@ -51,6 +51,8 @@ export class JobsService {
   private readonly logger = new Logger(JobsService.name);
   private readonly adminId: number;
   private readonly channelId: string;
+  private readonly publishing = new Set<number>();
+  private readonly deciding = new Set<number>();
 
   constructor(
     config: ConfigService,
@@ -118,6 +120,7 @@ export class JobsService {
       where: { id },
       data: { status: 'closed' },
     });
+    this.logger.log(`[Audit] action=job.close target=${id}`);
     if (job.channelMessageId) {
       await this.bot.telegram
         .editMessageReplyMarkup(
@@ -327,10 +330,14 @@ export class JobsService {
     if (data === 'job:home') {
       await ctx.answerCbQuery();
       const screen = await this.buildHomeScreen(this.questions.isAdmin(ctx));
-      await ctx.editMessageText(screen.text, {
-        ...HTML,
-        ...Markup.inlineKeyboard(screen.buttons),
-      });
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          ...Markup.inlineKeyboard(screen.buttons),
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
       return;
     }
 
@@ -467,6 +474,21 @@ export class JobsService {
   }
 
   private async createDraftPreview(ctx: Context, data: JobInput) {
+    const secret = findSecret(
+      [
+        data.title,
+        data.location,
+        data.details,
+        data.compensation ?? '',
+        data.deadline ?? '',
+      ].join('\n'),
+    );
+    if (secret) {
+      await ctx.reply(
+        `🔑 This job post seems to contain ${secret}, so I did not create a draft.`,
+      );
+      return;
+    }
     const created = await this.database.job.create({
       data: {
         title: data.title,
@@ -494,15 +516,20 @@ export class JobsService {
   }
 
   private async publishJob(ctx: Context, jobId: number) {
-    const job = await this.database.job.findUnique({ where: { id: jobId } });
-    if (!job || job.status !== 'draft') {
-      await ctx.answerCbQuery('This draft is no longer available.');
+    if (this.publishing.has(jobId)) {
+      await ctx.answerCbQuery('Already posting...');
       return;
     }
-    const username = ctx.botInfo.username;
-    const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
-
+    this.publishing.add(jobId);
     try {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job || job.status !== 'draft') {
+        await ctx.answerCbQuery('This draft is no longer available.');
+        return;
+      }
+      const username = ctx.botInfo.username;
+      const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
+
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
         formatChannelJobPost(job),
@@ -515,6 +542,9 @@ export class JobsService {
         where: { id: job.id },
         data: { status: 'open', channelMessageId: posted.message_id },
       });
+      this.logger.log(
+        `[Audit] action=job.publish target=${job.id} messageId=${posted.message_id}`,
+      );
       await ctx.answerCbQuery('Posted to channel!');
       await ctx.editMessageText(
         `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
@@ -523,6 +553,8 @@ export class JobsService {
     } catch (error) {
       this.logger.error(`Could not post job #${jobId}: ${errorMessage(error)}`);
       await ctx.answerCbQuery('Failed to post to channel.');
+    } finally {
+      this.publishing.delete(jobId);
     }
   }
 
@@ -595,10 +627,14 @@ export class JobsService {
     ];
 
     if (edit) {
-      await ctx.editMessageText(text, {
-        ...HTML,
-        ...Markup.inlineKeyboard(buttons),
-      });
+      try {
+        await ctx.editMessageText(text, {
+          ...HTML,
+          ...Markup.inlineKeyboard(buttons),
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
     } else {
       await ctx.reply(text, { ...HTML, ...Markup.inlineKeyboard(buttons) });
     }
@@ -678,18 +714,31 @@ export class JobsService {
         .filter(Boolean)
         .join(' ')
         .trim() || 'Subscriber';
-    const created = await this.database.jobApplication.create({
-      data: {
-        jobId: job.id,
-        applicantId: BigInt(userId),
-        applicantName,
-        applicantUsername: ctx.from?.username ?? null,
-        cvFileId,
-        cvFileName,
-        note,
-        status: 'pending',
-      },
-    });
+    let created: ApplicationRecord & { cvFileId: string };
+    try {
+      created = await this.database.jobApplication.create({
+        data: {
+          jobId: job.id,
+          applicantId: BigInt(userId),
+          applicantName,
+          applicantUsername: ctx.from?.username ?? null,
+          cvFileId,
+          cvFileName,
+          note,
+          status: 'pending',
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        this.expectations.clear(ctx);
+        await ctx.reply(
+          `You already applied for <b>${escapeHtml(job.title)}</b>.`,
+          HTML,
+        );
+        return;
+      }
+      throw error;
+    }
 
     this.expectations.clear(ctx);
     this.stats.trackFrom(ctx, 'job_applied');
@@ -715,107 +764,128 @@ export class JobsService {
     comment: string | undefined,
     fromCallback: boolean,
   ) {
-    const existing = await this.database.jobApplication.findUnique({
-      where: { id: appId },
-      include: { job: true },
-    });
-    if (!existing) {
-      if (fromCallback) await ctx.answerCbQuery('Application not found.');
-      else await ctx.reply(`I found no application #${appId}.`);
-      return;
+    if (decision !== 'comment') {
+      if (this.deciding.has(appId)) {
+        if (fromCallback) await ctx.answerCbQuery('Already processing...');
+        return;
+      }
+      this.deciding.add(appId);
     }
-
-    const updated = await this.database.jobApplication.update({
-      where: { id: appId },
-      data: {
-        ...(decision !== 'comment'
-          ? { status: decision, reviewedAt: new Date() }
-          : {}),
-        ...(comment !== undefined ? { adminComment: comment } : {}),
-      },
-    });
-
-    const dm = formatApplicantDecision(existing.job.title, decision, comment);
-    let dmDelivered = true;
     try {
-      await this.bot.telegram.sendMessage(
-        Number(existing.applicantId),
-        dm,
-        HTML,
-      );
-    } catch (error) {
-      dmDelivered = false;
-      this.logger.warn(
-        `Could not DM applicant #${appId}: ${errorMessage(error)}`,
-      );
-    }
-
-    let autoRejected = 0;
-    if (decision === 'approved') {
-      const others = await this.database.jobApplication.findMany({
-        where: {
-          jobId: existing.jobId,
-          id: { not: appId },
-          status: 'pending',
-        },
-        select: { id: true, applicantId: true },
+      const existing = await this.database.jobApplication.findUnique({
+        where: { id: appId },
+        include: { job: true },
       });
-      if (others.length > 0) {
-        await this.database.jobApplication.updateMany({
+      if (!existing) {
+        if (fromCallback) await ctx.answerCbQuery('Application not found.');
+        else await ctx.reply(`I found no application #${appId}.`);
+        return;
+      }
+
+      const updated = await this.database.jobApplication.update({
+        where: { id: appId },
+        data: {
+          ...(decision !== 'comment'
+            ? { status: decision, reviewedAt: new Date() }
+            : {}),
+          ...(comment !== undefined ? { adminComment: comment } : {}),
+        },
+      });
+
+      const dm = formatApplicantDecision(existing.job.title, decision, comment);
+      let dmDelivered = true;
+      try {
+        await this.bot.telegram.sendMessage(
+          Number(existing.applicantId),
+          dm,
+          HTML,
+        );
+      } catch (error) {
+        dmDelivered = false;
+        this.logger.warn(
+          `Could not DM applicant #${appId}: ${errorMessage(error)}`,
+        );
+      }
+
+      let autoRejected = 0;
+      if (decision === 'approved') {
+        const others = await this.database.jobApplication.findMany({
           where: {
-            id: { in: others.map((other) => other.id) },
+            jobId: existing.jobId,
+            id: { not: appId },
             status: 'pending',
           },
-          data: { status: 'rejected', reviewedAt: new Date() },
+          select: { id: true, applicantId: true },
         });
-        autoRejected = others.length;
-        const filledMsg = formatPositionFilled(existing.job.title);
-        for (const other of others) {
-          try {
-            await this.bot.telegram.sendMessage(
-              Number(other.applicantId),
-              filledMsg,
-              HTML,
-            );
-          } catch (error) {
-            this.logger.warn(
-              `Could not DM auto-rejected applicant #${other.id}: ${errorMessage(error)}`,
-            );
+        if (others.length > 0) {
+          await this.database.jobApplication.updateMany({
+            where: {
+              id: { in: others.map((other) => other.id) },
+              status: 'pending',
+            },
+            data: { status: 'rejected', reviewedAt: new Date() },
+          });
+          autoRejected = others.length;
+          const filledMsg = formatPositionFilled(existing.job.title);
+          const pace = others.length > 15;
+          for (const other of others) {
+            try {
+              await this.bot.telegram.sendMessage(
+                Number(other.applicantId),
+                filledMsg,
+                HTML,
+              );
+            } catch (error) {
+              this.logger.warn(
+                `Could not DM auto-rejected applicant #${other.id}: ${errorMessage(error)}`,
+              );
+            }
+            if (pace) {
+              await new Promise((resolve) => setTimeout(resolve, 35));
+            }
           }
         }
       }
-    }
 
-    const extraNote =
-      autoRejected > 0 ? ` · auto-rejected ${autoRejected} other pending` : '';
-
-    if (fromCallback) {
-      await ctx.answerCbQuery(
-        (decision === 'approved'
-          ? dmDelivered
-            ? 'Approved & notified!'
-            : 'Approved (applicant blocked DM).'
-          : dmDelivered
-            ? 'Rejected & notified!'
-            : 'Rejected (applicant blocked DM).') + extraNote,
+      this.logger.log(
+        `[Audit] action=app.${decision} target=${appId} job=${existing.jobId} autoRejected=${autoRejected}`,
       );
-      const caption = formatApplicationCaption(updated, existing.job.title);
-      const markup = Markup.inlineKeyboard([
-        [callback('📝 Send Comment', `app:comment:${updated.id}`)],
-      ]);
-      try {
-        await ctx.editMessageCaption(caption, { ...HTML, ...markup });
-      } catch {
-        await ctx
-          .editMessageText(caption, { ...HTML, ...markup })
-          .catch(() => undefined);
-      }
-      return;
-    }
 
-    await ctx.reply(
-      `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}${extraNote}`,
-    );
+      const extraNote =
+        autoRejected > 0
+          ? ` · auto-rejected ${autoRejected} other pending`
+          : '';
+
+      if (fromCallback) {
+        await ctx.answerCbQuery(
+          (decision === 'approved'
+            ? dmDelivered
+              ? 'Approved & notified!'
+              : 'Approved (applicant blocked DM).'
+            : dmDelivered
+              ? 'Rejected & notified!'
+              : 'Rejected (applicant blocked DM).') + extraNote,
+        );
+        const caption = formatApplicationCaption(updated, existing.job.title);
+        const markup = Markup.inlineKeyboard([
+          [callback('📝 Send Comment', `app:comment:${updated.id}`)],
+        ]);
+        try {
+          await ctx.editMessageCaption(caption, { ...HTML, ...markup });
+        } catch {
+          await ctx
+            .editMessageText(caption, { ...HTML, ...markup })
+            .catch(() => undefined);
+        }
+        return;
+      }
+
+      await ctx.reply(
+        `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}${extraNote}`,
+      );
+    } finally {
+      if (decision !== 'comment') this.deciding.delete(appId);
+    }
   }
 
   private async sendApplicationReviewCard(

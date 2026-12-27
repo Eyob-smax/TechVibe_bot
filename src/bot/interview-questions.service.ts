@@ -167,6 +167,9 @@ export class InterviewQuestionsService {
       const { count } = await this.database.interviewQuestion.deleteMany({
         where: { id },
       });
+      if (count > 0) {
+        this.logger.log(`[Audit] action=question.delete target=${id}`);
+      }
       await ctx.reply(
         count > 0
           ? `🗑️ Deleted interview question #${id}.`

@@ -17,6 +17,9 @@ model Post {
   updatedAt   DateTime
   date        DateTime
   PostTag     PostTag[]
+
+  @@index([date])
+  @@index([post_link])
 }
 
 model PostTag {
@@ -83,6 +86,8 @@ model InterviewQuestion {
   correctOptionId Int
   explanation     String?
   createdAt       DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 /// A subscriber's personal invite link used to unlock gated features.
@@ -164,6 +169,7 @@ model JobApplication {
 
   @@unique([jobId, applicantId])
   @@index([jobId, status])
+  @@index([status])
 }
 
 /// A subscriber's saved article, resource, or job for their personal reading list.

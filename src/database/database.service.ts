@@ -23,6 +23,8 @@ export class DatabaseService
         connectionString: config.getOrThrow<string>('DATABASE_URL'),
         // The default is to wait for ever, which looks like a running bot.
         connectionTimeoutMillis: 20_000,
+        max: 10,
+        idleTimeoutMillis: 30_000,
       }),
     });
   }

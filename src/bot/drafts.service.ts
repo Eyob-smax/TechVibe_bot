@@ -96,6 +96,10 @@ export class DraftsService {
       return true;
     }
 
+    if (this.closed.size >= 500) {
+      const oldest = this.closed.values().next();
+      if (!oldest.done) this.closed.delete(oldest.value);
+    }
     this.closed.add(draft.message_id);
     if (query.data === DISCARD_BUTTON) {
       await ctx.deleteMessage();

@@ -5,6 +5,7 @@ import { Article, searchArticles } from './article-search.js';
 
 /** Far more than there are; only a guard against loading an endless table. */
 const MAX_SEARCHED = 1000;
+const ARTICLES_CACHE_TTL_MS = 60_000;
 
 const WITH_TAGS = { PostTag: { include: { Tag: true } } };
 
@@ -15,6 +16,8 @@ const linkTags = (tags: string[]) =>
 
 @Injectable()
 export class PostsService {
+  private articlesCache?: { expiresAt: number; items: Article[] };
+
   constructor(private readonly databaseService: DatabaseService) {}
 
   async fetchPosts(topic: string | undefined, max: number) {
@@ -37,21 +40,26 @@ export class PostsService {
 
   /** The journal articles that best match a topic, best first. */
   async findArticles(topic: string): Promise<Article[]> {
-    const posts = await this.databaseService.post.findMany({
-      take: MAX_SEARCHED,
-      orderBy: { date: 'desc' },
-      include: WITH_TAGS,
-    });
-    return searchArticles(
-      posts.map(({ id, post, post_link, date, PostTag }) => ({
+    const now = Date.now();
+    let items: Article[];
+    if (this.articlesCache && this.articlesCache.expiresAt > now) {
+      items = this.articlesCache.items;
+    } else {
+      const posts = await this.databaseService.post.findMany({
+        take: MAX_SEARCHED,
+        orderBy: { date: 'desc' },
+        include: WITH_TAGS,
+      });
+      items = posts.map(({ id, post, post_link, date, PostTag }) => ({
         id,
         post,
         post_link,
         date,
         tags: PostTag.map(({ Tag }) => Tag.tag),
-      })),
-      topic,
-    );
+      }));
+      this.articlesCache = { expiresAt: now + ARTICLES_CACHE_TTL_MS, items };
+    }
+    return searchArticles(items, topic);
   }
 
   /**
@@ -81,6 +89,7 @@ export class PostsService {
         },
       },
     });
+    this.articlesCache = undefined;
     return 'saved';
   }
 
@@ -108,6 +117,7 @@ export class PostsService {
         PostTag: { deleteMany: {}, create: linkTags(tags) },
       },
     });
+    this.articlesCache = undefined;
     return true;
   }
 
@@ -116,6 +126,7 @@ export class PostsService {
     await this.databaseService.tag.deleteMany({
       where: { PostTag: { none: {} } },
     });
+    this.articlesCache = undefined;
     return { deletedCount: count, message: 'All posts deleted successfully!' };
   }
 }

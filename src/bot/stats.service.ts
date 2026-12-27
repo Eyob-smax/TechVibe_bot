@@ -10,6 +10,9 @@ import {
   StatsRange,
   StatsReport,
 } from './utils/stats-format.js';
+import { redactSecrets } from './utils/trace.js';
+
+const MAX_RECENT_ERRORS = 10;
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const HTML = {
@@ -33,6 +36,11 @@ export class StatsService {
   private errorsCount = 0;
   private totalLatencyMs = 0;
   private readonly inflight = new Set<Promise<void>>();
+  private readonly recentErrors: {
+    at: string;
+    kind: string;
+    message: string;
+  }[] = [];
 
   constructor(
     config: ConfigService,
@@ -47,8 +55,40 @@ export class StatsService {
     this.totalLatencyMs += durationMs;
   }
 
-  recordError() {
+  recordError(kind = 'unknown', message = '') {
     this.errorsCount += 1;
+    this.recentErrors.push({
+      at: new Date().toISOString(),
+      kind,
+      message: redactSecrets(message).replace(/\s+/g, ' ').trim().slice(0, 160),
+    });
+    if (this.recentErrors.length > MAX_RECENT_ERRORS) {
+      this.recentErrors.shift();
+    }
+  }
+
+  async healthSnapshot() {
+    let dbOk = true;
+    let dbPingMs = -1;
+    const pingStart = performance.now();
+    try {
+      await this.database.$queryRaw`SELECT 1`;
+      dbPingMs = Math.round(performance.now() - pingStart);
+    } catch {
+      dbOk = false;
+    }
+    return {
+      status: dbOk ? 'ok' : 'degraded',
+      uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000),
+      dbPingMs,
+      updatesHandled: this.updatesHandled,
+      avgLatencyMs:
+        this.updatesHandled > 0
+          ? Math.round(this.totalLatencyMs / this.updatesHandled)
+          : 0,
+      errorsCount: this.errorsCount,
+      recentErrors: [...this.recentErrors],
+    };
   }
 
   track(event: string, target = ''): void {

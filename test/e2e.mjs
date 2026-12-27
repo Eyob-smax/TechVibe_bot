@@ -1696,6 +1696,26 @@ try {
       assert.equal(calls.length, 1);
       assert.match(calls[0].text, /t\.me\/tv_bot\?start=ask/);
     },
+    'health endpoint, security headers, and secret-free job drafts work':
+      async () => {
+        const res = await fetch('http://127.0.0.1:19500/bot/health');
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('x-frame-options'), 'DENY');
+        assert.equal(res.headers.get('x-powered-by'), null);
+        const health = await res.json();
+        assert.equal(health.status, 'ok');
+        assert.ok(health.updatesHandled > 0);
+        assert.ok(health.dbPingMs >= 0);
+
+        const jobsBefore = sql('SELECT count(*) FROM "Job"');
+        message(`/postjob Dev | Remote | Key ghp_${'a1'.repeat(18)}`, {
+          from: ADMIN,
+        });
+        const [rejected] = await settle();
+        assert.match(rejected.text, /a GitHub token/);
+        assert.equal(sql('SELECT count(*) FROM "Job"'), jobsBefore);
+      },
     'private API routes need the key': async () => {
       const call = async (path, init) =>
         (await fetch(`http://127.0.0.1:19500${path}`, init)).status;

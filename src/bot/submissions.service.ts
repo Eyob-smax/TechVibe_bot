@@ -259,6 +259,9 @@ export class SubmissionsService {
         return;
       }
 
+      this.logger.log(
+        `[Audit] action=sub.approve target=${id} label=${result.label} createdId=${result.createdId}`,
+      );
       await ctx.answerCbQuery('Approved and published!');
       await ctx.editMessageText(
         `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
@@ -280,6 +283,7 @@ export class SubmissionsService {
         await ctx.answerCbQuery('Already reviewed.');
         return;
       }
+      this.logger.log(`[Audit] action=sub.reject target=${id}`);
       await ctx.answerCbQuery('Rejected.');
       await ctx.editMessageText(`❌ <b>Rejected</b> (submission #${id})`, {
         ...HTML,

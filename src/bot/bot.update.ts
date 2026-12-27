@@ -39,6 +39,7 @@ import { RecapService } from './recap.service.js';
 import { articleBookmarkButtons } from './utils/bookmarks-format.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
+import { describeUpdate, formatTraceLine } from './utils/trace.js';
 
 const COMMANDS = [
   { command: 'start', description: 'Show the buttons' },
@@ -125,13 +126,37 @@ export class BotUpdate {
   @Use()
   async onUpdate(@Ctx() ctx: Context, @Next() next: () => Promise<void>) {
     const start = performance.now();
+    const trace = describeUpdate(ctx, this.adminId);
+    let status: 'ok' | 'gated' | 'error' = 'ok';
     try {
-      if (await this.subscription.admit(ctx)) await next();
+      if (await this.subscription.admit(ctx)) {
+        await next();
+      } else {
+        status = 'gated';
+      }
     } catch (error) {
-      this.stats.recordError();
+      status = 'error';
+      const msg = error instanceof Error ? error.message : String(error);
+      this.stats.recordError(trace.kind, msg);
+      this.logger.error(
+        formatTraceLine(trace, performance.now() - start, 'error', msg),
+      );
       throw error;
     } finally {
-      this.stats.recordUpdate(performance.now() - start);
+      const ms = performance.now() - start;
+      this.stats.recordUpdate(ms);
+      if (status !== 'error') {
+        if (ms >= 1000) {
+          this.logger.warn(`slow ${formatTraceLine(trace, ms, status)}`);
+        } else if (
+          trace.kind.startsWith('cmd:') ||
+          trace.kind.startsWith('btn:') ||
+          trace.kind === 'inline' ||
+          trace.kind === 'channel_post'
+        ) {
+          this.logger.log(formatTraceLine(trace, ms, status));
+        }
+      }
     }
   }
 

@@ -287,6 +287,9 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
       });
 
       this.stats.track('recap_posted');
+      this.logger.log(
+        `[Audit] action=recap.post week=${weekKey} messageId=${sent.message_id}`,
+      );
       await ctx.editMessageReplyMarkup(undefined).catch(() => undefined);
       await ctx.answerCbQuery('Posted to channel!');
       await ctx.reply(

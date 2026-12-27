@@ -82,6 +82,12 @@ export class SubscriptionService {
       this.logger.warn(`Subscription unknown: ${(error as Error).message}`);
       return true;
     }
+    if (this.subscribed.size > 1000) {
+      const now = Date.now();
+      for (const [id, until] of this.subscribed) {
+        if (until <= now) this.subscribed.delete(id);
+      }
+    }
     this.subscribed.set(userId, Date.now() + REMEMBER_MS);
     return true;
   }

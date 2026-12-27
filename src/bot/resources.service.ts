@@ -147,6 +147,9 @@ export class ResourcesService {
       const { count } = await this.database.resource.deleteMany({
         where: { id },
       });
+      if (count > 0) {
+        this.logger.log(`[Audit] action=resource.delete target=${id}`);
+      }
       await ctx.reply(
         count > 0
           ? `🗑️ Deleted resource #${id}.`
