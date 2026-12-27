@@ -62,3 +62,45 @@ model ChannelJoin {
 
   @@index([linkId, date])
 }
+
+/// A curated learning resource (book, video, link, or interview prep item).
+model Resource {
+  id        Int      @id @default(autoincrement())
+  category  String
+  title     String
+  url       String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([category, createdAt])
+}
+
+/// An interview quiz question shown as a Telegram poll.
+model InterviewQuestion {
+  id              Int      @id @default(autoincrement())
+  question        String
+  options         String[]
+  correctOptionId Int
+  explanation     String?
+  createdAt       DateTime @default(now())
+}
+
+/// A subscriber's personal invite link used to unlock gated features.
+model Referral {
+  id        Int            @id @default(autoincrement())
+  userId    BigInt         @unique
+  inviteUrl String         @unique
+  createdAt DateTime       @default(now())
+  joins     ReferralJoin[]
+}
+
+/// One distinct friend who joined via a referral link (stored as a SHA-256 hash).
+model ReferralJoin {
+  id          Int      @id @default(autoincrement())
+  referralId  Int
+  invitedHash String   @unique
+  createdAt   DateTime @default(now())
+  referral    Referral @relation(fields: [referralId], references: [id], onDelete: Cascade)
+
+  @@index([referralId])
+}
