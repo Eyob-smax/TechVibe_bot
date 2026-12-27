@@ -1,0 +1,124 @@
+import {
+  formatApplicantDecision,
+  formatApplicationCaption,
+  formatChannelJobPost,
+  parseJobInput,
+  validateCvDocument,
+} from '../src/bot/utils/jobs-format.js';
+
+describe('jobs format and validation', () => {
+  it('parses job input with 3, 4, or 5 parts', () => {
+    expect(parseJobInput('Backend Intern | Remote | Build APIs')).toEqual({
+      ok: true,
+      data: {
+        title: 'Backend Intern',
+        location: 'Remote',
+        details: 'Build APIs',
+        compensation: undefined,
+        deadline: undefined,
+      },
+    });
+    expect(
+      parseJobInput('Backend Intern | Remote | Build APIs | Paid | Jan 30'),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Backend Intern',
+        location: 'Remote',
+        details: 'Build APIs',
+        compensation: 'Paid',
+        deadline: 'Jan 30',
+      },
+    });
+  });
+
+  it('rejects invalid job input', () => {
+    expect(parseJobInput('Only title | Remote').ok).toBe(false);
+    expect(parseJobInput(' | Remote | Details').ok).toBe(false);
+    expect(parseJobInput('Title |  | Details').ok).toBe(false);
+    expect(parseJobInput('Title | Remote | ').ok).toBe(false);
+  });
+
+  it('validates CV documents (PDF/Word up to 10 MB)', () => {
+    expect(
+      validateCvDocument({
+        file_id: 'doc1',
+        file_name: 'resume.pdf',
+        mime_type: 'application/pdf',
+        file_size: 50_000,
+      }),
+    ).toEqual({ ok: true, fileId: 'doc1', fileName: 'resume.pdf' });
+
+    expect(
+      validateCvDocument({
+        file_id: 'doc2',
+        file_name: 'cv.docx',
+        file_size: 50_000,
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      validateCvDocument({
+        file_id: 'img1',
+        file_name: 'photo.png',
+        mime_type: 'image/png',
+        file_size: 10_000,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateCvDocument({
+        file_id: 'big1',
+        file_name: 'huge.pdf',
+        mime_type: 'application/pdf',
+        file_size: 11 * 1024 * 1024,
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('formats channel job post with escaping and footer', () => {
+    const html = formatChannelJobPost({
+      id: 1,
+      title: 'Backend <Dev>',
+      location: 'Addis / Remote',
+      compensation: '$1000',
+      details: 'Node & Postgres',
+      deadline: 'Jan 30',
+      status: 'open',
+    });
+    expect(html).toContain('Hiring: Backend &lt;Dev&gt;');
+    expect(html).toContain('Node &amp; Postgres');
+    expect(html).toContain('#TechVibe #jobs');
+  });
+
+  it('formats and clamps application captions safely', () => {
+    const html = formatApplicationCaption(
+      {
+        id: 2,
+        jobId: 1,
+        applicantName: 'Abebe <K>',
+        applicantUsername: 'abebe_dev',
+        cvFileName: 'abebe_cv.pdf',
+        note: 'N'.repeat(1500),
+        status: 'pending',
+        adminComment: null,
+      },
+      'Backend Intern',
+    );
+    expect(html.length).toBeLessThanOrEqual(1000);
+    expect(html).toContain('Abebe &lt;K&gt; (@abebe_dev)');
+    expect(html.endsWith('…')).toBe(true);
+  });
+
+  it('formats applicant decision DMs', () => {
+    expect(
+      formatApplicantDecision('Backend Intern', 'approved', 'Call Monday 3pm'),
+    ).toContain('Call Monday 3pm');
+    expect(formatApplicantDecision('Backend Intern', 'rejected')).toContain(
+      'not selected this time',
+    );
+    expect(
+      formatApplicantDecision('Backend Intern', 'comment', 'Send GitHub link'),
+    ).toContain('Update on your application');
+  });
+});

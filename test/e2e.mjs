@@ -776,7 +776,7 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 7);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -1216,6 +1216,156 @@ try {
       );
       assert.match(allEdit.text, /Bot Stats \(All time\)/);
     },
+    'jobs can be posted, gated by channel subscription, applied with CV, and reviewed with comments':
+      async () => {
+        // 1. Non-admin cannot use admin job commands.
+        message('/postjob Title | Remote | Details');
+        message('/closejob 1');
+        message('/applicants 1');
+        assert.ok(
+          (await settle()).every((c) =>
+            /do not know that command/.test(c.text),
+          ),
+        );
+
+        // 2. Admin posts a job -> previews -> publishes to channel with Apply Now link.
+        message(
+          '/postjob Backend Intern | Remote | Build NestJS APIs | Paid | Jan 30',
+          { from: ADMIN },
+        );
+        const [preview] = await settle();
+        assert.match(preview.text, /Preview \(Job #1\)/);
+        callback(ADMIN, 'job:publish:1', sent(preview));
+        const pubCalls = await settle();
+        const chPost = pubCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.match(chPost.text, /Hiring: Backend Intern/);
+        assert.equal(
+          chPost.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/tv_bot?start=apply-1',
+        );
+
+        // 3. Non-subscriber opening ?start=apply-1 must join the channel first.
+        outsiders.add(30);
+        message('/start apply-1', { from: 30 });
+        const [gate] = await settle();
+        assert.match(gate.text, /for subscribers of @devwitheyob/);
+        const joinBtn = gate.reply_markup.inline_keyboard[1][0].callback_data;
+        assert.equal(joinBtn, 'gate:joined:apply-1');
+
+        // 4. After joining, tapping I joined sends welcome + opens Job #1.
+        outsiders.delete(30);
+        callback(30, joinBtn, sent(gate));
+        const afterJoin = (await settle()).filter(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        const jobCard = afterJoin.find((c) => /Backend Intern/.test(c.text));
+        assert.ok(jobCard, 'job card should open after joining');
+
+        // 5. Applicant sends wrong file type (rejected), then valid PDF + note.
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.match((await settle()).at(-1).text, /Send your CV/);
+        message(undefined, {
+          from: 30,
+          document: {
+            file_id: 'bad',
+            file_name: 'image.png',
+            mime_type: 'image/png',
+            file_size: 1000,
+          },
+        });
+        assert.match((await settle())[0].text, /Only PDF or Word/);
+        message(undefined, {
+          from: 30,
+          document: {
+            file_id: 'cv30',
+            file_name: 'abebe_cv.pdf',
+            mime_type: 'application/pdf',
+            file_size: 50000,
+          },
+        });
+        assert.match((await settle())[0].text, /CV received/);
+        message('My GitHub: https://github.com/abebe', { from: 30 });
+        const appCalls = await settle();
+        const adminDoc = appCalls.find(
+          (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
+        );
+        assert.equal(adminDoc.document, 'cv30');
+        assert.match(adminDoc.caption, /Application #1/);
+        assert.match(adminDoc.caption, /abebe_cv\.pdf/);
+        assert.ok(
+          appCalls.some(
+            (c) => c.chat_id === 30 && /Application submitted/.test(c.text),
+          ),
+        );
+
+        // 6. Duplicate application is blocked.
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.ok((await settle()).some((c) => /already applied/.test(c.text)));
+
+        // 7. Non-admin cannot approve an application.
+        callback(30, 'app:approve:1', sent(adminDoc));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery'],
+        );
+
+        // 8. Admin approves with a comment -> applicant gets DM with feedback.
+        callback(ADMIN, 'app:approve_msg:1', sent(adminDoc));
+        assert.match((await settle()).at(-1).text, /approval message/);
+        message('Great CV! Let us talk Monday at 3pm.', { from: ADMIN });
+        const apprCalls = await settle();
+        const apprDm = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        assert.match(apprDm.text, /approved/);
+        assert.match(apprDm.text, /Monday at 3pm/);
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 1'),
+          'approved',
+        );
+
+        // 9. Second subscriber applies skipping note -> admin rejects.
+        callback(5, 'job:apply:1', sent(jobCard));
+        await settle();
+        message(undefined, {
+          from: 5,
+          document: {
+            file_id: 'cv5',
+            file_name: 'cv5.docx',
+            file_size: 20000,
+          },
+        });
+        const [cvAck] = await settle();
+        callback(5, 'job:skipnote:1', sent(cvAck));
+        const app2Calls = await settle();
+        const adminDoc2 = app2Calls.find(
+          (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
+        );
+        callback(ADMIN, 'app:reject:2', sent(adminDoc2));
+        const rejCalls = await settle();
+        const rejDm = rejCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 5,
+        );
+        assert.match(rejDm.text, /not selected this time/);
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 2'),
+          'rejected',
+        );
+
+        // 10. Admin checks /applicants 1 and closes job 1.
+        message('/applicants 1', { from: ADMIN });
+        const [listMsg] = await settle();
+        assert.match(listMsg.text, /Applicants for Job #1/);
+        assert.match(listMsg.text, /Approved/);
+        assert.match(listMsg.text, /Rejected/);
+        message('/closejob 1', { from: ADMIN });
+        assert.match((await settle()).at(-1).text, /Closed job #1/);
+        assert.equal(sql('SELECT status FROM "Job" WHERE id = 1'), 'closed');
+        callback(30, 'job:apply:1', sent(jobCard));
+        assert.match((await settle())[0].text, /no longer accepting/);
+      },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });
