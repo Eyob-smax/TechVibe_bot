@@ -251,3 +251,7 @@ export function formatApplicantDecision(
     ? `${head}\n\n<b>Note from Eyob:</b>\n${escapeHtml(comment)}`
     : head;
 }
+
+export function formatPositionFilled(jobTitle: string): string {
+  return `Thank you for applying for <b>${escapeHtml(jobTitle)}</b>. This position has now been filled — keep building and watch ${CHANNEL_MENTION} for the next opportunity!`;
+}

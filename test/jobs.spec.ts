@@ -2,6 +2,7 @@ import {
   formatApplicantDecision,
   formatApplicationCaption,
   formatChannelJobPost,
+  formatPositionFilled,
   parseJobInput,
   validateCvDocument,
 } from '../src/bot/utils/jobs-format.js';
@@ -120,5 +121,9 @@ describe('jobs format and validation', () => {
     expect(
       formatApplicantDecision('Backend Intern', 'comment', 'Send GitHub link'),
     ).toContain('Update on your application');
+    const filled = formatPositionFilled('Backend <Intern>');
+    expect(filled).toContain('Backend &lt;Intern&gt;');
+    expect(filled).toContain('position has now been filled');
+    expect(filled).toContain('@devwitheyob');
   });
 });

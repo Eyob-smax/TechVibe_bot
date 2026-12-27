@@ -12,6 +12,7 @@ import {
   formatApplicationCaption,
   formatChannelJobPost,
   formatJobCard,
+  formatPositionFilled,
   JobInput,
   MAX_COMMENT_LENGTH,
   MAX_NOTE_LENGTH,
@@ -739,15 +740,54 @@ export class JobsService {
       );
     }
 
+    let autoRejected = 0;
+    if (decision === 'approved') {
+      const others = await this.database.jobApplication.findMany({
+        where: {
+          jobId: existing.jobId,
+          id: { not: appId },
+          status: 'pending',
+        },
+        select: { id: true, applicantId: true },
+      });
+      if (others.length > 0) {
+        await this.database.jobApplication.updateMany({
+          where: {
+            id: { in: others.map((other) => other.id) },
+            status: 'pending',
+          },
+          data: { status: 'rejected', reviewedAt: new Date() },
+        });
+        autoRejected = others.length;
+        const filledMsg = formatPositionFilled(existing.job.title);
+        for (const other of others) {
+          try {
+            await this.bot.telegram.sendMessage(
+              Number(other.applicantId),
+              filledMsg,
+              HTML,
+            );
+          } catch (error) {
+            this.logger.warn(
+              `Could not DM auto-rejected applicant #${other.id}: ${errorMessage(error)}`,
+            );
+          }
+        }
+      }
+    }
+
+    const extraNote =
+      autoRejected > 0 ? ` · auto-rejected ${autoRejected} other pending` : '';
+
     if (fromCallback) {
       await ctx.answerCbQuery(
-        decision === 'approved'
+        (decision === 'approved'
           ? dmDelivered
             ? 'Approved & notified!'
             : 'Approved (applicant blocked DM).'
           : dmDelivered
             ? 'Rejected & notified!'
-            : 'Rejected (applicant blocked DM).',
+            : 'Rejected (applicant blocked DM).') + extraNote,
       );
       const caption = formatApplicationCaption(updated, existing.job.title);
       const markup = Markup.inlineKeyboard([
@@ -764,7 +804,7 @@ export class JobsService {
     }
 
     await ctx.reply(
-      `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}`,
+      `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}${extraNote}`,
     );
   }
 

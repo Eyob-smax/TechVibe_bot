@@ -1311,22 +1311,7 @@ try {
           ['answerCallbackQuery'],
         );
 
-        // 8. Admin approves with a comment -> applicant gets DM with feedback.
-        callback(ADMIN, 'app:approve_msg:1', sent(adminDoc));
-        assert.match((await settle()).at(-1).text, /approval message/);
-        message('Great CV! Let us talk Monday at 3pm.', { from: ADMIN });
-        const apprCalls = await settle();
-        const apprDm = apprCalls.find(
-          (c) => c.method === 'sendMessage' && c.chat_id === 30,
-        );
-        assert.match(apprDm.text, /approved/);
-        assert.match(apprDm.text, /Monday at 3pm/);
-        assert.equal(
-          sql('SELECT status FROM "JobApplication" WHERE id = 1'),
-          'approved',
-        );
-
-        // 9. Second subscriber applies skipping note -> admin rejects.
+        // 8. Second and third subscribers apply while all three are pending.
         callback(5, 'job:apply:1', sent(jobCard));
         await settle();
         message(undefined, {
@@ -1337,22 +1322,73 @@ try {
             file_size: 20000,
           },
         });
-        const [cvAck] = await settle();
-        callback(5, 'job:skipnote:1', sent(cvAck));
-        const app2Calls = await settle();
-        const adminDoc2 = app2Calls.find(
+        const [cvAck5] = await settle();
+        callback(5, 'job:skipnote:1', sent(cvAck5));
+        await settle();
+
+        callback(31, 'job:apply:1', sent(jobCard));
+        await settle();
+        message(undefined, {
+          from: 31,
+          document: {
+            file_id: 'cv31',
+            file_name: 'cv31.pdf',
+            mime_type: 'application/pdf',
+            file_size: 18000,
+          },
+        });
+        const [cvAck31] = await settle();
+        callback(31, 'job:skipnote:1', sent(cvAck31));
+        const app3Calls = await settle();
+        const adminDoc3 = app3Calls.find(
           (c) => c.method === 'sendDocument' && c.chat_id === ADMIN,
         );
-        callback(ADMIN, 'app:reject:2', sent(adminDoc2));
+
+        // Manually reject applicant #3 (user 31) before approving #1.
+        callback(ADMIN, 'app:reject:3', sent(adminDoc3));
         const rejCalls = await settle();
-        const rejDm = rejCalls.find(
+        const rejDm31 = rejCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 31,
+        );
+        assert.match(rejDm31.text, /not selected this time/);
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 3'),
+          'rejected',
+        );
+
+        // 9. Admin approves applicant #1 (user 30) with a comment:
+        //    - user 30 gets approval + comment
+        //    - pending user 5 is auto-rejected with "position filled" DM
+        //    - already-rejected user 31 gets NO duplicate DM
+        callback(ADMIN, 'app:approve_msg:1', sent(adminDoc));
+        assert.match((await settle()).at(-1).text, /approval message/);
+        message('Great CV! Let us talk Monday at 3pm.', { from: ADMIN });
+        const apprCalls = await settle();
+        const apprDm = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === 30,
+        );
+        assert.match(apprDm.text, /approved/);
+        assert.match(apprDm.text, /Monday at 3pm/);
+        const autoRejDm5 = apprCalls.find(
           (c) => c.method === 'sendMessage' && c.chat_id === 5,
         );
-        assert.match(rejDm.text, /not selected this time/);
+        assert.match(autoRejDm5.text, /position has now been filled/);
+        assert.equal(
+          apprCalls.some((c) => c.chat_id === 31),
+          false,
+        );
+        assert.equal(
+          sql('SELECT status FROM "JobApplication" WHERE id = 1'),
+          'approved',
+        );
         assert.equal(
           sql('SELECT status FROM "JobApplication" WHERE id = 2'),
           'rejected',
         );
+        const adminConfirm = apprCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.match(adminConfirm.text, /auto-rejected 1 other pending/);
 
         // 10. Admin checks /applicants 1 and closes job 1.
         message('/applicants 1', { from: ADMIN });
