@@ -6,6 +6,7 @@ import { CHANNEL_MENTION, TextEntity } from './utils/post-text.js';
 import { findSecret } from './utils/post-rules.js';
 import {
   answerPost,
+  answerPrompt,
   ASK_PROMPT,
   inboxMessage,
   MAX_QUESTION_LENGTH,
@@ -15,6 +16,7 @@ import {
 const MAX_TEXT_LENGTH = 4096;
 const MAX_QUESTIONS_PER_HOUR = 5;
 const HOUR = 60 * 60 * 1000;
+const ANSWER_BUTTON = 'question:answer';
 const POST_BUTTON = 'answer:post';
 const DISCARD_BUTTON = 'answer:discard';
 
@@ -40,6 +42,14 @@ export class QuestionsService {
   private readonly channelId: string;
   /** When each person last asked. Only in memory, and only against flooding. */
   private readonly asked = new Map<number, number[]>();
+  /**
+   * Whose next message is a question, or an answer to one. Telegram offers to
+   * reply when the bot asks for something, but people often just type instead.
+   */
+  private readonly expecting = new Map<
+    number,
+    { answerTo?: string; until: number }
+  >();
   /** Drafts being handled or already posted: a double tap must not post twice. */
   private readonly closed = new Set<number>();
 
@@ -51,7 +61,12 @@ export class QuestionsService {
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
 
+  isAdmin(ctx: Context): boolean {
+    return ctx.from?.id === this.adminId;
+  }
+
   async prompt(ctx: Context) {
+    this.expect(ctx, undefined);
     await ctx.reply(ASK_PROMPT, {
       reply_markup: {
         force_reply: true,
@@ -70,15 +85,37 @@ export class QuestionsService {
       await this.receive(ctx, message.text);
       return true;
     }
-    const question =
-      ctx.from?.id === this.adminId ? questionIn(target) : undefined;
+    const question = this.isAdmin(ctx) ? questionIn(target) : undefined;
     if (!question) return false;
     await this.draft(ctx, question, message);
     return true;
   }
 
+  /**
+   * Handles text typed after the bot asked for some, without using Reply.
+   * Returns whether it was asked for.
+   */
+  async handleExpected(ctx: Context): Promise<boolean> {
+    const message = ctx.message as unknown as TextMessage;
+    const expected = this.expecting.get(ctx.from?.id ?? 0);
+    if (!expected || expected.until < Date.now()) return false;
+    if (expected.answerTo === undefined) await this.receive(ctx, message.text);
+    else await this.draft(ctx, expected.answerTo, message);
+    return true;
+  }
+
+  private expect(ctx: Context, answerTo: string | undefined) {
+    const now = Date.now();
+    for (const [id, { until }] of this.expecting) {
+      if (until < now) this.expecting.delete(id);
+    }
+    if (ctx.from)
+      this.expecting.set(ctx.from.id, { answerTo, until: now + HOUR });
+  }
+
   /** Passes a follower's question on to the admin. */
   async receive(ctx: Context, text: string | undefined) {
+    this.expecting.delete(ctx.from?.id ?? 0);
     const question = text?.trim();
     if (!question) {
       await ctx.reply('I can only pass on text. Send /ask to try again.');
@@ -103,6 +140,9 @@ export class QuestionsService {
       await this.bot.telegram.sendMessage(this.adminId, inbox.text, {
         entities: inbox.entities as never,
         link_preview_options: { is_disabled: true },
+        ...Markup.inlineKeyboard([
+          Markup.button.callback('Answer', ANSWER_BUTTON),
+        ]),
       });
     } catch (error) {
       // Only the reason: the question itself does not belong in the log.
@@ -116,11 +156,11 @@ export class QuestionsService {
     );
   }
 
-  /** Handles the buttons under a draft. Returns whether it was one of them. */
+  /** Handles the buttons under a question or draft. Returns whether it was one of them. */
   async handleButton(ctx: Context): Promise<boolean> {
     const query = ctx.callbackQuery;
     if (!query || !('data' in query)) return false;
-    if (query.data !== POST_BUTTON && query.data !== DISCARD_BUTTON)
+    if (![ANSWER_BUTTON, POST_BUTTON, DISCARD_BUTTON].includes(query.data))
       return false;
 
     if (query.from.id !== this.adminId) {
@@ -131,8 +171,12 @@ export class QuestionsService {
     if (!draft?.text) {
       // Telegram stops including the content of old messages.
       await ctx.answerCbQuery(
-        'This draft is too old. Answer the question again.',
+        'This message is too old. Use Reply on the question instead.',
       );
+      return true;
+    }
+    if (query.data === ANSWER_BUTTON) {
+      await this.askForAnswer(ctx, questionIn(draft));
       return true;
     }
     if (this.closed.has(draft.message_id)) {
@@ -148,6 +192,21 @@ export class QuestionsService {
       await this.publish(ctx, draft);
     }
     return true;
+  }
+
+  private async askForAnswer(ctx: Context, question: string | undefined) {
+    await ctx.answerCbQuery();
+    if (!question) return;
+    this.expect(ctx, question);
+    const { text, entities } = answerPrompt(question);
+    await ctx.reply(text, {
+      entities: entities as never,
+      link_preview_options: { is_disabled: true },
+      reply_markup: {
+        force_reply: true,
+        input_field_placeholder: 'Your answer',
+      },
+    });
   }
 
   private async draft(ctx: Context, question: string, message: TextMessage) {
@@ -171,10 +230,13 @@ export class QuestionsService {
       );
       return;
     }
+    // Kept until now, so an answer that was refused can simply be typed again.
+    this.expecting.delete(this.adminId);
     await ctx.reply(post.text, {
       entities: post.entities as never,
       ...Markup.inlineKeyboard([
         Markup.button.callback('Post it', POST_BUTTON),
+        Markup.button.callback('Change', ANSWER_BUTTON),
         Markup.button.callback('Discard', DISCARD_BUTTON),
       ]),
     });

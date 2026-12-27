@@ -389,6 +389,46 @@ try {
       assert.equal(posted[0].text, draft.text);
       assert.deepEqual(posted[0].entities, draft.entities);
     },
+    'the Answer button works without using Reply': async () => {
+      const [button] = question.reply_markup.inline_keyboard[0];
+      assert.equal(button.text, 'Answer');
+      callback(5, button.callback_data, sent(question));
+      assert.deepEqual(
+        (await settle()).map((c) => c.method),
+        ['answerCallbackQuery'],
+      );
+      callback(ADMIN, button.callback_data, sent(question));
+      const prompt = (await settle()).find((c) => c.method === 'sendMessage');
+      assert.equal(prompt.reply_markup.force_reply, true);
+      assert.match(prompt.text, /Type your answer to\n\nHow did you learn/);
+      // An answer that is refused can be typed again.
+      message('ghp_' + 'a1'.repeat(18), { from: ADMIN });
+      assert.match((await settle())[0].text, /a GitHub token/);
+      message('read is good', { from: ADMIN });
+      const [draft, ...rest] = await settle();
+      assert.deepEqual(rest, []);
+      assert.match(draft.text, /^❓ How did you learn Redis\?\n\nread is good/);
+      // Change starts over from the draft.
+      const change = draft.reply_markup.inline_keyboard[0][1];
+      assert.equal(change.text, 'Change');
+      callback(ADMIN, change.callback_data, sent(draft));
+      await settle();
+      message('Practice', { from: ADMIN });
+      assert.match((await settle())[0].text, /Redis\?\n\nPractice\n/);
+      // After that, typing is a search again.
+      message('zzz', { from: ADMIN });
+      assert.match((await settle())[0].text, /no article about that/);
+    },
+    'a question can be typed after /ask, without using Reply': async () => {
+      message('/ask', { from: 9 });
+      await settle();
+      message('Is Go hard?', { from: 9 });
+      const calls = await settle();
+      assert.equal(calls[0].chat_id, ADMIN);
+      assert.match(calls[0].text, /Is Go hard\?/);
+      message('zzz', { from: 9 });
+      assert.ok((await settle()).every((c) => c.chat_id === 9));
+    },
     'a follower cannot answer, and a failed post can be retried': async () => {
       message('Fake answer', { reply_to_message: sent(question) });
       assert.ok((await settle()).every((c) => !c.reply_markup));

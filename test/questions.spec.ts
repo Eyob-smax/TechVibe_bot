@@ -1,5 +1,6 @@
 import {
   answerPost,
+  answerPrompt,
   inboxMessage,
   MAX_QUESTION_LENGTH,
   questionIn,
@@ -21,6 +22,7 @@ describe('anonymous questions', () => {
 
   it('reads the question back from the inbox message', () => {
     expect(questionIn(inboxMessage(question))).toBe(question);
+    expect(questionIn(answerPrompt(question))).toBe(question);
   });
 
   it('puts the question in a quote above the answer, with the footer', () => {
