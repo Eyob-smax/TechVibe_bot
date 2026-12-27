@@ -5,6 +5,11 @@ import { Context, Markup, Telegraf } from 'telegraf';
 import { BotService, ChannelPost } from './bot.service.js';
 import { FormattedText, TextEntity } from './utils/post-text.js';
 import { findSecret } from './utils/post-rules.js';
+import {
+  COMMUNITY_BOT_CTA,
+  communityBotButton,
+  communityBotTag,
+} from './utils/menu-buttons.js';
 
 const MAX_TEXT_LENGTH = 4096;
 const POST_BUTTON = 'answer:post';
@@ -111,12 +116,23 @@ export class DraftsService {
   }
 
   private async publish(ctx: Context, draft: Draft) {
+    const username = ctx.botInfo?.username;
+    const tagLine = `\n\n${communityBotTag(username)}`;
+    const baseText = draft.text!;
+    const text =
+      !baseText.includes(COMMUNITY_BOT_CTA) &&
+      baseText.length + tagLine.length <= MAX_TEXT_LENGTH
+        ? `${baseText}${tagLine}`
+        : baseText;
+    const botBtn = communityBotButton(username);
+
     let sent: ChannelPost;
     try {
-      // The draft is the post: what you saw is exactly what goes out.
-      sent = (await this.bot.telegram.sendMessage(this.channelId, draft.text!, {
+      // The draft is the post: what you saw is what goes out, plus the bot CTA footer.
+      sent = (await this.bot.telegram.sendMessage(this.channelId, text, {
         entities: draft.entities as never,
         link_preview_options: draft.link_preview_options,
+        ...(botBtn ? Markup.inlineKeyboard([[botBtn]]) : {}),
       })) as unknown as ChannelPost;
     } catch (error) {
       this.logger.error(`Could not post a draft: ${errorMessage(error)}`);

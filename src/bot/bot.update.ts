@@ -36,6 +36,7 @@ import { JobsService } from './jobs.service.js';
 import { InlineService } from './inline.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
+import { AlertsService } from './alerts.service.js';
 import { articleBookmarkButtons } from './utils/bookmarks-format.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -104,6 +105,7 @@ export class BotUpdate {
     private readonly inline: InlineService,
     private readonly bookmarks: BookmarksService,
     private readonly recap: RecapService,
+    private readonly alerts: AlertsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -131,6 +133,7 @@ export class BotUpdate {
     let status: 'ok' | 'gated' | 'error' = 'ok';
     try {
       if (await this.subscription.admit(ctx)) {
+        this.alerts.remember(ctx);
         await next();
       } else {
         status = 'gated';
@@ -185,6 +188,7 @@ export class BotUpdate {
     if (await this.jobs.handleButton(ctx)) return;
     if (await this.bookmarks.handleButton(ctx)) return;
     if (await this.recap.handleButton(ctx)) return;
+    if (await this.alerts.handleButton(ctx)) return;
     if (await this.stats.handleButton(ctx)) return;
     if (await this.menu.handleButton(ctx)) return;
     if (await this.handleTopicButton(ctx)) return;

@@ -399,7 +399,8 @@ export const ModelName = {
   Job: 'Job',
   JobApplication: 'JobApplication',
   Bookmark: 'Bookmark',
-  WeeklyRecap: 'WeeklyRecap'
+  WeeklyRecap: 'WeeklyRecap',
+  BotSubscriber: 'BotSubscriber'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -415,7 +416,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap" | "botSubscriber"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1603,6 +1604,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    BotSubscriber: {
+      payload: Prisma.$BotSubscriberPayload<ExtArgs>
+      fields: Prisma.BotSubscriberFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.BotSubscriberFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.BotSubscriberFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        findFirst: {
+          args: Prisma.BotSubscriberFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.BotSubscriberFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        findMany: {
+          args: Prisma.BotSubscriberFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>[]
+        }
+        create: {
+          args: Prisma.BotSubscriberCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        createMany: {
+          args: Prisma.BotSubscriberCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.BotSubscriberCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>[]
+        }
+        delete: {
+          args: Prisma.BotSubscriberDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        update: {
+          args: Prisma.BotSubscriberUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        deleteMany: {
+          args: Prisma.BotSubscriberDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.BotSubscriberUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.BotSubscriberUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>[]
+        }
+        upsert: {
+          args: Prisma.BotSubscriberUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BotSubscriberPayload>
+        }
+        aggregate: {
+          args: Prisma.BotSubscriberAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateBotSubscriber>
+        }
+        groupBy: {
+          args: Prisma.BotSubscriberGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotSubscriberGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.BotSubscriberCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BotSubscriberCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1827,6 +1902,16 @@ export const WeeklyRecapScalarFieldEnum = {
 export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[keyof typeof WeeklyRecapScalarFieldEnum]
 
 
+export const BotSubscriberScalarFieldEnum = {
+  userId: 'userId',
+  alertsEnabled: 'alertsEnabled',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type BotSubscriberScalarFieldEnum = (typeof BotSubscriberScalarFieldEnum)[keyof typeof BotSubscriberScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -1940,6 +2025,13 @@ export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'J
  * Reference to a field of type 'QueryMode'
  */
 export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
+    
+
+
+/**
+ * Reference to a field of type 'Boolean'
+ */
+export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 
@@ -2067,6 +2159,7 @@ export type GlobalOmitConfig = {
   jobApplication?: Prisma.JobApplicationOmit
   bookmark?: Prisma.BookmarkOmit
   weeklyRecap?: Prisma.WeeklyRecapOmit
+  botSubscriber?: Prisma.BotSubscriberOmit
 }
 
 /* Types for Logging */

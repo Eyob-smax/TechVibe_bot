@@ -1,4 +1,5 @@
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
+import { communityBotTag } from './menu-buttons.js';
 
 export const MAX_CV_BYTES = 10 * 1024 * 1024;
 export const MAX_NOTE_LENGTH = 500;
@@ -139,7 +140,10 @@ export function validateCvDocument(doc?: {
   return { ok: true, fileId: doc.file_id, fileName };
 }
 
-export function formatChannelJobPost(job: JobRecord): string {
+export function formatChannelJobPost(
+  job: JobRecord,
+  botUsername?: string,
+): string {
   return [
     `💼 <b>Hiring: ${escapeHtml(job.title)}</b>`,
     '',
@@ -153,6 +157,7 @@ export function formatChannelJobPost(job: JobRecord): string {
     '',
     escapeHtml(job.details),
     '',
+    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs',
   ].join('\n');

@@ -8,6 +8,7 @@ import { QuestionsService } from './questions.service.js';
 import { StatsService } from './stats.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { SubmissionsService } from './submissions.service.js';
+import { AlertsService } from './alerts.service.js';
 import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
 import {
   ApplicationRecord,
@@ -23,7 +24,11 @@ import {
   statusBadge,
   validateCvDocument,
 } from './utils/jobs-format.js';
-import { CHANNEL_URL, mainKeyboard } from './utils/menu-buttons.js';
+import {
+  CHANNEL_URL,
+  communityBotButton,
+  mainKeyboard,
+} from './utils/menu-buttons.js';
 import { findSecret } from './utils/post-rules.js';
 import { escapeHtml } from './utils/post-text.js';
 
@@ -64,6 +69,7 @@ export class JobsService {
     private readonly stats: StatsService,
     private readonly bookmarks: BookmarksService,
     private readonly submissions: SubmissionsService,
+    private readonly alerts: AlertsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
@@ -519,7 +525,7 @@ export class JobsService {
     });
     this.expectations.clear(ctx);
     await ctx.reply(
-      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created)}`,
+      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created, ctx.botInfo?.username)}`,
       {
         ...HTML,
         ...Markup.inlineKeyboard([
@@ -548,12 +554,16 @@ export class JobsService {
       const username = ctx.botInfo.username;
       const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
 
+      const botBtn = communityBotButton(username);
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
-        formatChannelJobPost(job),
+        formatChannelJobPost(job, username),
         {
           ...HTML,
-          ...Markup.inlineKeyboard([[url('📄 Apply Now', applyUrl)]]),
+          ...Markup.inlineKeyboard([
+            [url('📄 Apply Now', applyUrl)],
+            ...(botBtn ? [[botBtn]] : []),
+          ]),
         },
       );
       await this.database.job.update({
@@ -568,6 +578,11 @@ export class JobsService {
         `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
         { ...HTML, reply_markup: undefined },
       );
+      await this.alerts.notifyNewJob({
+        ...job,
+        status: 'open',
+        channelMessageId: posted.message_id,
+      });
     } catch (error) {
       this.logger.error(`Could not post job #${jobId}: ${errorMessage(error)}`);
       await ctx.answerCbQuery('Failed to post to channel.');
@@ -592,6 +607,11 @@ export class JobsService {
       `✅ <b>Job #${job.id} saved (open in bot).</b>\n\nShare this apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
       { ...HTML, reply_markup: undefined },
     );
+    await this.alerts.notifyNewJob({
+      ...job,
+      status: 'open',
+      channelMessageId: null,
+    });
   }
 
   private async showJob(ctx: Context, jobId: number, edit: boolean) {

@@ -66,7 +66,8 @@ export const ModelName = {
   Job: 'Job',
   JobApplication: 'JobApplication',
   Bookmark: 'Bookmark',
-  WeeklyRecap: 'WeeklyRecap'
+  WeeklyRecap: 'WeeklyRecap',
+  BotSubscriber: 'BotSubscriber'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -268,6 +269,16 @@ export const WeeklyRecapScalarFieldEnum = {
 } as const
 
 export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[keyof typeof WeeklyRecapScalarFieldEnum]
+
+
+export const BotSubscriberScalarFieldEnum = {
+  userId: 'userId',
+  alertsEnabled: 'alertsEnabled',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type BotSubscriberScalarFieldEnum = (typeof BotSubscriberScalarFieldEnum)[keyof typeof BotSubscriberScalarFieldEnum]
 
 
 export const SortOrder = {
