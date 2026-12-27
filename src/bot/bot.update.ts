@@ -273,10 +273,6 @@ export class BotUpdate {
   @Command('postjob')
   async onPostJob(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    if (ctx.from?.id !== this.adminId) {
-      await ctx.reply(UNKNOWN_COMMAND);
-      return;
-    }
     const { text } = ctx.message as { text: string };
     await this.jobs.handlePostJobCommand(
       ctx,
@@ -405,7 +401,7 @@ export class BotUpdate {
   async onHelp(@Ctx() ctx: Context) {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
-      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
       isPrivate(ctx) ? mainKeyboard() : undefined,
     );
   }

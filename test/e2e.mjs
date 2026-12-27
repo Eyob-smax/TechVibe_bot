@@ -316,6 +316,7 @@ try {
     GOOGLE_AI_API_KEY: 'k',
     ADMIN_API_KEY: 'secret',
     PORT: '19500',
+    REQUIRE_SUBSCRIPTION: 'true',
     // Set but empty, so the real values in .env are not picked up.
     NEWS_API_KEY: 'k',
     EMAIL_USER: '',
@@ -1228,8 +1229,7 @@ try {
     },
     'jobs can be posted, gated by channel subscription, applied with CV, and reviewed with comments':
       async () => {
-        // 1. Non-admin cannot use admin job commands.
-        message('/postjob Title | Remote | Details');
+        // 1. Non-admin cannot use admin job management commands.
         message('/closejob 1');
         message('/applicants 1');
         assert.ok(
@@ -1408,6 +1408,31 @@ try {
         assert.match(listMsg.text, /Rejected/);
         message('/closejob 1', { from: ADMIN });
         assert.match((await settle()).at(-1).text, /Closed job #1/);
+
+        // 11. Non-admin can submit a job for admin approval; approving posts it to the channel.
+        message('/postjob Frontend Dev | Remote | Build React UI', { from: 5 });
+        const subJobCalls = await settle();
+        const jobReview = subJobCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.ok(jobReview);
+        assert.match(jobReview.text, /Job submission #/);
+        assert.match(jobReview.text, /Frontend Dev/);
+        const approveJobBtn = jobReview.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('sub:approve:'));
+        assert.ok(approveJobBtn);
+        callback(ADMIN, approveJobBtn.callback_data, sent(jobReview));
+        const approveJobCalls = await settle();
+        const chJob2 = approveJobCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chJob2);
+        assert.match(chJob2.text, /Hiring: Frontend Dev/);
+        assert.equal(
+          sql('SELECT status FROM "Job" WHERE title = \'Frontend Dev\''),
+          'open',
+        );
         assert.equal(sql('SELECT status FROM "Job" WHERE id = 1'), 'closed');
         callback(30, 'job:apply:1', sent(jobCard));
         assert.match((await settle())[0].text, /no longer accepting/);
@@ -1659,7 +1684,10 @@ try {
         );
         assert.ok(regenEdit);
         assert.match(regenEdit.text, /This week on @devwitheyob:/);
-        assert.match(regenEdit.text, /2 resources and 5 new interview quizzes/);
+        assert.match(
+          regenEdit.text,
+          /1 open job, 2 resources, and 5 new interview quizzes/,
+        );
 
         // 5. Admin posts to channel; double-tap does not post twice.
         callback(ADMIN, postBtn.callback_data, previewMsg);

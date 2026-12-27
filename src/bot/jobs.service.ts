@@ -7,6 +7,7 @@ import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { StatsService } from './stats.service.js';
 import { BookmarksService } from './bookmarks.service.js';
+import { SubmissionsService } from './submissions.service.js';
 import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
 import {
   ApplicationRecord,
@@ -62,6 +63,7 @@ export class JobsService {
     private readonly questions: QuestionsService,
     private readonly stats: StatsService,
     private readonly bookmarks: BookmarksService,
+    private readonly submissions: SubmissionsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
@@ -84,7 +86,10 @@ export class JobsService {
   async handlePostJobCommand(ctx: Context, args: string) {
     if (!args) {
       this.expectations.set(ctx, { kind: 'post_job' });
-      await ctx.reply(POST_JOB_PROMPT, {
+      const prompt = this.questions.isAdmin(ctx)
+        ? POST_JOB_PROMPT
+        : `${POST_JOB_PROMPT}\n\nSubmissions go to Eyob for approval before going live.`;
+      await ctx.reply(prompt, {
         reply_markup: {
           force_reply: true,
           input_field_placeholder:
@@ -98,7 +103,11 @@ export class JobsService {
       await ctx.reply(parsed.error);
       return;
     }
-    await this.createDraftPreview(ctx, parsed.data);
+    if (this.questions.isAdmin(ctx)) {
+      await this.createDraftPreview(ctx, parsed.data);
+    } else {
+      await this.submissions.submitJob(ctx, parsed.data);
+    }
   }
 
   async handleCloseJobCommand(ctx: Context, args: string) {
@@ -230,14 +239,17 @@ export class JobsService {
     if (!expected) return false;
 
     if (expected.kind === 'post_job') {
-      if (!this.questions.isAdmin(ctx)) return false;
       const text = (ctx.message as { text?: string } | undefined)?.text ?? '';
       const parsed = parseJobInput(text);
       if (!parsed.ok) {
         await ctx.reply(parsed.error);
         return true;
       }
-      await this.createDraftPreview(ctx, parsed.data);
+      if (this.questions.isAdmin(ctx)) {
+        await this.createDraftPreview(ctx, parsed.data);
+      } else {
+        await this.submissions.submitJob(ctx, parsed.data);
+      }
       return true;
     }
 
@@ -327,6 +339,12 @@ export class JobsService {
   }
 
   private async handleJobButton(ctx: Context, data: string) {
+    if (data === 'job:submit') {
+      await ctx.answerCbQuery();
+      await this.handlePostJobCommand(ctx, '');
+      return;
+    }
+
     if (data === 'job:home') {
       await ctx.answerCbQuery();
       const screen = await this.buildHomeScreen(this.questions.isAdmin(ctx));
@@ -925,6 +943,12 @@ export class JobsService {
         ].join('\n'),
         buttons: [
           [
+            callback(
+              isAdmin ? '➕ Post a job' : '➕ Submit a job',
+              'job:submit',
+            ),
+          ],
+          [
             callback('🔖 My Saved', 'bm:list'),
             url('📢 Open the channel', CHANNEL_URL),
           ],
@@ -944,6 +968,7 @@ export class JobsService {
         ...jobs.map((job) => [
           callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
         ]),
+        [callback(isAdmin ? '➕ Post a job' : '➕ Submit a job', 'job:submit')],
         [
           callback('🔖 My Saved', 'bm:list'),
           url('📢 Open the channel', CHANNEL_URL),

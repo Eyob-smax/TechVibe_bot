@@ -28,6 +28,7 @@ const isSubscribed = ({ status, is_member }: Member) =>
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
   private readonly channelId: string;
+  private readonly requireSubscription: boolean;
   /** Who is subscribed, and until when to believe it. Only in memory. */
   private readonly subscribed = new Map<number, number>();
 
@@ -40,6 +41,9 @@ export class SubscriptionService {
     private readonly stats: StatsService,
   ) {
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
+    this.requireSubscription =
+      config.get<string>('REQUIRE_SUBSCRIPTION')?.trim().toLowerCase() ===
+      'true';
   }
 
   /** Returns whether the update may go on to the rest of the bot. */
@@ -54,6 +58,7 @@ export class SubscriptionService {
       return false;
     }
     if (this.questions.isAdmin(ctx)) return true;
+    if (!this.requireSubscription) return true;
     if (await this.check(ctx.from.id)) return true;
 
     if (query) await ctx.answerCbQuery();
