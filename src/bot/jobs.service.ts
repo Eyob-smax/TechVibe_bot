@@ -1,0 +1,826 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectBot } from 'nestjs-telegraf';
+import { Context, Markup, Telegraf } from 'telegraf';
+import { DatabaseService } from '../database/database.service.js';
+import { ExpectationsService } from './expectations.service.js';
+import { QuestionsService } from './questions.service.js';
+import { StatsService } from './stats.service.js';
+import {
+  ApplicationRecord,
+  formatApplicantDecision,
+  formatApplicationCaption,
+  formatChannelJobPost,
+  formatJobCard,
+  JobInput,
+  MAX_COMMENT_LENGTH,
+  MAX_NOTE_LENGTH,
+  parseJobInput,
+  statusBadge,
+  validateCvDocument,
+} from './utils/jobs-format.js';
+import { CHANNEL_URL, mainKeyboard } from './utils/menu-buttons.js';
+import { findSecret } from './utils/post-rules.js';
+import { escapeHtml } from './utils/post-text.js';
+
+const HTML = {
+  parse_mode: 'HTML' as const,
+  link_preview_options: { is_disabled: true },
+};
+
+const POST_JOB_PROMPT =
+  'Send the job details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30';
+
+const { callback, url } = Markup.button;
+
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+interface DocumentLike {
+  file_id?: string;
+  file_name?: string;
+  mime_type?: string;
+  file_size?: number;
+}
+
+@Injectable()
+export class JobsService {
+  private readonly logger = new Logger(JobsService.name);
+  private readonly adminId: number;
+  private readonly channelId: string;
+
+  constructor(
+    config: ConfigService,
+    @InjectBot() private readonly bot: Telegraf,
+    private readonly database: DatabaseService,
+    private readonly expectations: ExpectationsService,
+    private readonly questions: QuestionsService,
+    private readonly stats: StatsService,
+  ) {
+    this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
+    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
+  }
+
+  async sendHome(ctx: Context) {
+    this.expectations.clear(ctx);
+    const screen = await this.buildHomeScreen(this.questions.isAdmin(ctx));
+    await ctx.reply(screen.text, {
+      ...HTML,
+      ...Markup.inlineKeyboard(screen.buttons),
+    });
+  }
+
+  async openApplyFromLink(ctx: Context, jobId: number) {
+    this.expectations.clear(ctx);
+    await this.showJob(ctx, jobId, false);
+  }
+
+  async handlePostJobCommand(ctx: Context, args: string) {
+    if (!args) {
+      this.expectations.set(ctx, { kind: 'post_job' });
+      await ctx.reply(POST_JOB_PROMPT, {
+        reply_markup: {
+          force_reply: true,
+          input_field_placeholder:
+            'title | location | details | pay | deadline',
+        },
+      });
+      return;
+    }
+    const parsed = parseJobInput(args);
+    if (!parsed.ok) {
+      await ctx.reply(parsed.error);
+      return;
+    }
+    await this.createDraftPreview(ctx, parsed.data);
+  }
+
+  async handleCloseJobCommand(ctx: Context, args: string) {
+    const id = Number(args.trim());
+    if (!Number.isInteger(id) || id <= 0) {
+      await ctx.reply('Use: /closejob <id>');
+      return;
+    }
+    const job = await this.database.job.findUnique({ where: { id } });
+    if (!job) {
+      await ctx.reply(`I found no job #${id}.`);
+      return;
+    }
+    if (job.status === 'closed') {
+      await ctx.reply(`Job #${id} (${job.title}) is already closed.`);
+      return;
+    }
+    await this.database.job.update({
+      where: { id },
+      data: { status: 'closed' },
+    });
+    if (job.channelMessageId) {
+      await this.bot.telegram
+        .editMessageReplyMarkup(
+          this.channelId,
+          job.channelMessageId,
+          undefined,
+          undefined,
+        )
+        .catch(() => undefined);
+    }
+    await ctx.reply(
+      `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.`,
+    );
+  }
+
+  async handleApplicantsCommand(ctx: Context, args: string) {
+    const trimmed = args.trim();
+    const job = trimmed
+      ? Number.isInteger(Number(trimmed)) && Number(trimmed) > 0
+        ? await this.database.job.findUnique({
+            where: { id: Number(trimmed) },
+          })
+        : null
+      : await this.database.job.findFirst({
+          where: { status: { in: ['open', 'closed'] } },
+          orderBy: { createdAt: 'desc' },
+        });
+
+    if (!job) {
+      await ctx.reply(
+        trimmed
+          ? `I found no job #${trimmed}. Use /applicants <jobId>.`
+          : 'No jobs posted yet. Use /postjob to add one.',
+      );
+      return;
+    }
+
+    const apps = await this.database.jobApplication.findMany({
+      where: { jobId: job.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (apps.length === 0) {
+      await ctx.reply(`No applications yet for Job #${job.id} (${job.title}).`);
+      return;
+    }
+
+    const lines = [
+      `👥 <b>Applicants for Job #${job.id}: ${escapeHtml(job.title)}</b> (${apps.length})`,
+      '',
+      ...apps.map((app) => {
+        const who = app.applicantUsername
+          ? `${app.applicantName} (@${app.applicantUsername.replace(/^@/, '')})`
+          : app.applicantName;
+        const comment = app.adminComment
+          ? ` — <i>${escapeHtml(app.adminComment.slice(0, 60))}</i>`
+          : '';
+        return `${statusBadge(app.status)} · <b>#${app.id}</b> ${escapeHtml(who)}${comment}`;
+      }),
+    ];
+    const buttons = apps
+      .slice(0, 8)
+      .map((app) => [
+        callback(
+          `📄 Review #${app.id} (${app.applicantName.slice(0, 20)})`,
+          `app:show:${app.id}`,
+        ),
+      ]);
+
+    await ctx.reply(lines.join('\n'), {
+      ...HTML,
+      ...Markup.inlineKeyboard(buttons),
+    });
+  }
+
+  async handleDocument(ctx: Context): Promise<boolean> {
+    const expected = this.expectations.get(ctx);
+    if (expected?.kind !== 'apply_cv') return false;
+
+    const doc = (ctx.message as { document?: DocumentLike } | undefined)
+      ?.document;
+    const checked = validateCvDocument(doc);
+    if (!checked.ok) {
+      await ctx.reply(checked.error);
+      return true;
+    }
+
+    this.expectations.set(ctx, {
+      kind: 'apply_note',
+      jobId: expected.jobId,
+      cvFileId: checked.fileId,
+      cvFileName: checked.fileName,
+    });
+    await ctx.reply(
+      `✅ CV received (<b>${escapeHtml(checked.fileName)}</b>).\n\nAdd a short intro, portfolio/GitHub link, or note — or tap Skip:`,
+      {
+        ...HTML,
+        ...Markup.inlineKeyboard([
+          [callback('⏭️ Skip note', `job:skipnote:${expected.jobId}`)],
+        ]),
+      },
+    );
+    return true;
+  }
+
+  async handleExpected(ctx: Context): Promise<boolean> {
+    const expected = this.expectations.get(ctx);
+    if (!expected) return false;
+
+    if (expected.kind === 'post_job') {
+      if (!this.questions.isAdmin(ctx)) return false;
+      const text = (ctx.message as { text?: string } | undefined)?.text ?? '';
+      const parsed = parseJobInput(text);
+      if (!parsed.ok) {
+        await ctx.reply(parsed.error);
+        return true;
+      }
+      await this.createDraftPreview(ctx, parsed.data);
+      return true;
+    }
+
+    if (expected.kind === 'apply_cv') {
+      await ctx.reply(
+        'Please send your CV as a PDF or Word (.doc/.docx) document (up to 10 MB).',
+      );
+      return true;
+    }
+
+    if (expected.kind === 'apply_note') {
+      const text = (
+        (ctx.message as { text?: string } | undefined)?.text ?? ''
+      ).trim();
+      if (!text) {
+        await ctx.reply('Type a short note as text, or press Skip note above.');
+        return true;
+      }
+      if (text.length > MAX_NOTE_LENGTH) {
+        await ctx.reply(
+          `That note is too long (${text.length}/${MAX_NOTE_LENGTH} chars). Please shorten it.`,
+        );
+        return true;
+      }
+      const secret = findSecret(text);
+      if (secret) {
+        await ctx.reply(
+          `🔑 Your note seems to contain ${secret}, so I did not send it. Please remove it and try again.`,
+        );
+        return true;
+      }
+      await this.finalizeApplication(
+        ctx,
+        expected.jobId,
+        expected.cvFileId,
+        expected.cvFileName,
+        text,
+      );
+      return true;
+    }
+
+    if (expected.kind === 'review_comment') {
+      if (!this.questions.isAdmin(ctx)) return false;
+      const text = (
+        (ctx.message as { text?: string } | undefined)?.text ?? ''
+      ).trim();
+      if (!text) {
+        await ctx.reply('Type your comment as text.');
+        return true;
+      }
+      if (text.length > MAX_COMMENT_LENGTH) {
+        await ctx.reply(
+          `Comment is too long (${text.length}/${MAX_COMMENT_LENGTH} chars).`,
+        );
+        return true;
+      }
+      await this.applyDecision(
+        ctx,
+        expected.applicationId,
+        expected.decision,
+        text,
+        false,
+      );
+      this.expectations.clear(ctx);
+      return true;
+    }
+
+    return false;
+  }
+
+  async handleButton(ctx: Context): Promise<boolean> {
+    const query = ctx.callbackQuery;
+    const data = query && 'data' in query ? query.data : '';
+    if (!data.startsWith('job:') && !data.startsWith('app:')) return false;
+
+    if (data.startsWith('app:')) {
+      if (!this.questions.isAdmin(ctx)) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      await this.handleAppButton(ctx, data);
+      return true;
+    }
+
+    await this.handleJobButton(ctx, data);
+    return true;
+  }
+
+  private async handleJobButton(ctx: Context, data: string) {
+    if (data === 'job:home') {
+      await ctx.answerCbQuery();
+      const screen = await this.buildHomeScreen(this.questions.isAdmin(ctx));
+      await ctx.editMessageText(screen.text, {
+        ...HTML,
+        ...Markup.inlineKeyboard(screen.buttons),
+      });
+      return;
+    }
+
+    const match =
+      /^job:(view|apply|skipnote|publish|keep|discard|close):(\d+)$/.exec(data);
+    if (!match) {
+      await ctx.answerCbQuery();
+      return;
+    }
+
+    const action = match[1];
+    const jobId = Number(match[2]);
+    const adminOnly = ['publish', 'keep', 'discard', 'close'].includes(action);
+    if (adminOnly && !this.questions.isAdmin(ctx)) {
+      await ctx.answerCbQuery();
+      return;
+    }
+
+    if (action === 'view') {
+      await ctx.answerCbQuery();
+      await this.showJob(ctx, jobId, true);
+      return;
+    }
+
+    if (action === 'apply') {
+      await this.startApplication(ctx, jobId);
+      return;
+    }
+
+    if (action === 'skipnote') {
+      const expected = this.expectations.get(ctx);
+      if (expected?.kind !== 'apply_note' || expected.jobId !== jobId) {
+        await ctx.answerCbQuery('Start your application again.');
+        return;
+      }
+      await ctx.answerCbQuery('Submitting...');
+      await this.finalizeApplication(
+        ctx,
+        jobId,
+        expected.cvFileId,
+        expected.cvFileName,
+        null,
+      );
+      return;
+    }
+
+    if (action === 'publish') {
+      await this.publishJob(ctx, jobId);
+      return;
+    }
+
+    if (action === 'keep') {
+      await this.keepJobInBot(ctx, jobId);
+      return;
+    }
+
+    if (action === 'discard') {
+      await ctx.answerCbQuery('Discarded.');
+      await this.database.job.deleteMany({
+        where: { id: jobId, status: 'draft' },
+      });
+      await ctx.editMessageText('🗑️ Draft job discarded.', {
+        reply_markup: undefined,
+      });
+      return;
+    }
+
+    if (action === 'close') {
+      await ctx.answerCbQuery('Closed.');
+      await this.handleCloseJobCommand(ctx, String(jobId));
+    }
+  }
+
+  private async handleAppButton(ctx: Context, data: string) {
+    const match =
+      /^app:(approve|reject|approve_msg|reject_msg|comment|show):(\d+)$/.exec(
+        data,
+      );
+    if (!match) {
+      await ctx.answerCbQuery();
+      return;
+    }
+
+    const action = match[1];
+    const appId = Number(match[2]);
+
+    if (action === 'show') {
+      await ctx.answerCbQuery();
+      const app = await this.database.jobApplication.findUnique({
+        where: { id: appId },
+        include: { job: true },
+      });
+      if (!app) {
+        await ctx.reply(`I found no application #${appId}.`);
+        return;
+      }
+      await this.sendApplicationReviewCard(app, app.job.title);
+      return;
+    }
+
+    if (action === 'approve' || action === 'reject') {
+      const decision = action === 'approve' ? 'approved' : 'rejected';
+      await this.applyDecision(ctx, appId, decision, undefined, true);
+      return;
+    }
+
+    const decision =
+      action === 'approve_msg'
+        ? 'approved'
+        : action === 'reject_msg'
+          ? 'rejected'
+          : 'comment';
+    await ctx.answerCbQuery();
+    this.expectations.set(ctx, {
+      kind: 'review_comment',
+      applicationId: appId,
+      decision,
+    });
+    const promptLabel =
+      decision === 'approved'
+        ? 'approval message / next steps'
+        : decision === 'rejected'
+          ? 'rejection feedback'
+          : 'comment';
+    await ctx.reply(
+      `✍️ Type your ${promptLabel} for Application #${appId}. I will send it directly to the applicant.`,
+      {
+        reply_markup: {
+          force_reply: true,
+          input_field_placeholder: 'Your message to the applicant',
+        },
+      },
+    );
+  }
+
+  private async createDraftPreview(ctx: Context, data: JobInput) {
+    const created = await this.database.job.create({
+      data: {
+        title: data.title,
+        location: data.location,
+        details: data.details,
+        compensation: data.compensation ?? null,
+        deadline: data.deadline ?? null,
+        status: 'draft',
+      },
+    });
+    this.expectations.clear(ctx);
+    await ctx.reply(
+      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created)}`,
+      {
+        ...HTML,
+        ...Markup.inlineKeyboard([
+          [callback('📣 Post to channel', `job:publish:${created.id}`)],
+          [
+            callback('💾 Save in bot only', `job:keep:${created.id}`),
+            callback('🗑️ Discard', `job:discard:${created.id}`),
+          ],
+        ]),
+      },
+    );
+  }
+
+  private async publishJob(ctx: Context, jobId: number) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || job.status !== 'draft') {
+      await ctx.answerCbQuery('This draft is no longer available.');
+      return;
+    }
+    const username = ctx.botInfo.username;
+    const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
+
+    try {
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelJobPost(job),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([[url('📄 Apply Now', applyUrl)]]),
+        },
+      );
+      await this.database.job.update({
+        where: { id: job.id },
+        data: { status: 'open', channelMessageId: posted.message_id },
+      });
+      await ctx.answerCbQuery('Posted to channel!');
+      await ctx.editMessageText(
+        `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
+        { ...HTML, reply_markup: undefined },
+      );
+    } catch (error) {
+      this.logger.error(`Could not post job #${jobId}: ${errorMessage(error)}`);
+      await ctx.answerCbQuery('Failed to post to channel.');
+    }
+  }
+
+  private async keepJobInBot(ctx: Context, jobId: number) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || job.status !== 'draft') {
+      await ctx.answerCbQuery('This draft is no longer available.');
+      return;
+    }
+    await this.database.job.update({
+      where: { id: job.id },
+      data: { status: 'open' },
+    });
+    const applyUrl = `https://t.me/${ctx.botInfo.username}?start=apply-${job.id}`;
+    await ctx.answerCbQuery('Saved!');
+    await ctx.editMessageText(
+      `✅ <b>Job #${job.id} saved (open in bot).</b>\n\nShare this apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
+      { ...HTML, reply_markup: undefined },
+    );
+  }
+
+  private async showJob(ctx: Context, jobId: number, edit: boolean) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || job.status === 'draft') {
+      const msg = 'I found no open job with that ID.';
+      if (edit) await ctx.editMessageText(msg);
+      else await ctx.reply(msg);
+      return;
+    }
+
+    const isAdmin = this.questions.isAdmin(ctx);
+    const userId = ctx.from?.id ?? 0;
+    const [applicantCount, userApplication] = await Promise.all([
+      isAdmin
+        ? this.database.jobApplication.count({ where: { jobId: job.id } })
+        : Promise.resolve(0),
+      !isAdmin
+        ? this.database.jobApplication.findUnique({
+            where: {
+              jobId_applicantId: {
+                jobId: job.id,
+                applicantId: BigInt(userId),
+              },
+            },
+            select: { status: true, adminComment: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const text = formatJobCard(job, {
+      isAdmin,
+      applicantCount,
+      userApplication,
+    });
+    const buttons = [
+      ...(job.status === 'open' && !userApplication
+        ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
+        : []),
+      ...(isAdmin && job.status === 'open'
+        ? [[callback('🔒 Close job', `job:close:${job.id}`)]]
+        : []),
+      [callback('⬅️ All jobs', 'job:home')],
+    ];
+
+    if (edit) {
+      await ctx.editMessageText(text, {
+        ...HTML,
+        ...Markup.inlineKeyboard(buttons),
+      });
+    } else {
+      await ctx.reply(text, { ...HTML, ...Markup.inlineKeyboard(buttons) });
+    }
+  }
+
+  private async startApplication(ctx: Context, jobId: number) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || job.status !== 'open') {
+      await ctx.answerCbQuery('This job is no longer accepting applications.', {
+        show_alert: true,
+      });
+      return;
+    }
+
+    const userId = ctx.from?.id ?? 0;
+    const existing = await this.database.jobApplication.findUnique({
+      where: {
+        jobId_applicantId: { jobId: job.id, applicantId: BigInt(userId) },
+      },
+    });
+    if (existing) {
+      await ctx.answerCbQuery('You already applied for this job.', {
+        show_alert: true,
+      });
+      await ctx.reply(
+        `You already applied for <b>${escapeHtml(job.title)}</b>.\nStatus: <b>${statusBadge(existing.status)}</b>${existing.adminComment ? `\nFeedback: ${escapeHtml(existing.adminComment)}` : ''}`,
+        HTML,
+      );
+      return;
+    }
+
+    await ctx.answerCbQuery();
+    this.expectations.set(ctx, { kind: 'apply_cv', jobId: job.id });
+    await ctx.reply(
+      `📄 Applying for <b>${escapeHtml(job.title)}</b>\n\nSend your CV as a PDF or Word (.doc/.docx) file (max 10 MB).`,
+      {
+        ...HTML,
+        reply_markup: {
+          force_reply: true,
+          input_field_placeholder: 'Attach your CV (PDF/DOCX)',
+        },
+      },
+    );
+  }
+
+  private async finalizeApplication(
+    ctx: Context,
+    jobId: number,
+    cvFileId: string,
+    cvFileName: string,
+    note: string | null,
+  ) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || job.status !== 'open') {
+      this.expectations.clear(ctx);
+      await ctx.reply('Sorry, this job is no longer accepting applications.');
+      return;
+    }
+
+    const userId = ctx.from?.id ?? 0;
+    const existing = await this.database.jobApplication.findUnique({
+      where: {
+        jobId_applicantId: { jobId: job.id, applicantId: BigInt(userId) },
+      },
+    });
+    if (existing) {
+      this.expectations.clear(ctx);
+      await ctx.reply(
+        `You already applied for <b>${escapeHtml(job.title)}</b> (Status: ${statusBadge(existing.status)}).`,
+        HTML,
+      );
+      return;
+    }
+
+    const applicantName =
+      [ctx.from?.first_name, ctx.from?.last_name]
+        .filter(Boolean)
+        .join(' ')
+        .trim() || 'Subscriber';
+    const created = await this.database.jobApplication.create({
+      data: {
+        jobId: job.id,
+        applicantId: BigInt(userId),
+        applicantName,
+        applicantUsername: ctx.from?.username ?? null,
+        cvFileId,
+        cvFileName,
+        note,
+        status: 'pending',
+      },
+    });
+
+    this.expectations.clear(ctx);
+    this.stats.trackFrom(ctx, 'job_applied');
+
+    try {
+      await this.sendApplicationReviewCard(created, job.title);
+    } catch (error) {
+      this.logger.error(
+        `Could not forward application #${created.id}: ${errorMessage(error)}`,
+      );
+    }
+
+    await ctx.reply(
+      `✅ Application submitted for "${job.title}"! Eyob will review your CV and send you an update here.`,
+      mainKeyboard(),
+    );
+  }
+
+  private async applyDecision(
+    ctx: Context,
+    appId: number,
+    decision: 'approved' | 'rejected' | 'comment',
+    comment: string | undefined,
+    fromCallback: boolean,
+  ) {
+    const existing = await this.database.jobApplication.findUnique({
+      where: { id: appId },
+      include: { job: true },
+    });
+    if (!existing) {
+      if (fromCallback) await ctx.answerCbQuery('Application not found.');
+      else await ctx.reply(`I found no application #${appId}.`);
+      return;
+    }
+
+    const updated = await this.database.jobApplication.update({
+      where: { id: appId },
+      data: {
+        ...(decision !== 'comment'
+          ? { status: decision, reviewedAt: new Date() }
+          : {}),
+        ...(comment !== undefined ? { adminComment: comment } : {}),
+      },
+    });
+
+    const dm = formatApplicantDecision(existing.job.title, decision, comment);
+    let dmDelivered = true;
+    try {
+      await this.bot.telegram.sendMessage(
+        Number(existing.applicantId),
+        dm,
+        HTML,
+      );
+    } catch (error) {
+      dmDelivered = false;
+      this.logger.warn(
+        `Could not DM applicant #${appId}: ${errorMessage(error)}`,
+      );
+    }
+
+    if (fromCallback) {
+      await ctx.answerCbQuery(
+        decision === 'approved'
+          ? dmDelivered
+            ? 'Approved & notified!'
+            : 'Approved (applicant blocked DM).'
+          : dmDelivered
+            ? 'Rejected & notified!'
+            : 'Rejected (applicant blocked DM).',
+      );
+      const caption = formatApplicationCaption(updated, existing.job.title);
+      const markup = Markup.inlineKeyboard([
+        [callback('📝 Send Comment', `app:comment:${updated.id}`)],
+      ]);
+      try {
+        await ctx.editMessageCaption(caption, { ...HTML, ...markup });
+      } catch {
+        await ctx
+          .editMessageText(caption, { ...HTML, ...markup })
+          .catch(() => undefined);
+      }
+      return;
+    }
+
+    await ctx.reply(
+      `✅ Updated Application #${appId} (${statusBadge(updated.status)})${dmDelivered ? ' and sent your note to the applicant.' : ' — note saved (applicant has blocked DMs).'}`,
+    );
+  }
+
+  private async sendApplicationReviewCard(
+    app: ApplicationRecord & { cvFileId: string },
+    jobTitle: string,
+  ) {
+    await this.bot.telegram.sendDocument(this.adminId, app.cvFileId, {
+      caption: formatApplicationCaption(app, jobTitle),
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [
+          callback('✅ Approve', `app:approve:${app.id}`),
+          callback('❌ Reject', `app:reject:${app.id}`),
+        ],
+        [
+          callback('💬 Approve + Note', `app:approve_msg:${app.id}`),
+          callback('💬 Reject + Note', `app:reject_msg:${app.id}`),
+        ],
+        [callback('📝 Send Comment', `app:comment:${app.id}`)],
+      ]),
+    });
+  }
+
+  private async buildHomeScreen(isAdmin: boolean) {
+    const jobs = await this.database.job.findMany({
+      where: { status: 'open' },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    if (jobs.length === 0) {
+      return {
+        text: [
+          '💼 <b>Open Jobs</b>',
+          '',
+          'No open positions right now. Watch the channel for new openings!',
+          ...(isAdmin ? ['', '<i>Admin: /postjob to add an opening</i>'] : []),
+        ].join('\n'),
+        buttons: [[url('📢 Open the channel', CHANNEL_URL)]],
+      };
+    }
+    return {
+      text: [
+        '💼 <b>Open Jobs</b>',
+        '',
+        'Tap a role to view details and apply with your CV:',
+        ...(isAdmin
+          ? ['', '<i>Admin: /postjob · /applicants · /closejob &lt;id&gt;</i>']
+          : []),
+      ].join('\n'),
+      buttons: [
+        ...jobs.map((job) => [
+          callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
+        ]),
+        [url('📢 Open the channel', CHANNEL_URL)],
+      ],
+    };
+  }
+}
