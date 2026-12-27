@@ -24,8 +24,8 @@ The bio and the text above the Start button are in `src/bot/utils/profile.ts`, a
 Subscribers can:
 
 - **Use the buttons:** `/start` puts seven buttons under the text field: projects, experience and resume, resources, interview questions, the last 5 posts, articles by topic, and the question box. Below the welcome, and with `/about`, are the channel and facts about Eyob. The facts are in `src/bot/utils/facts.ts`. The last posts come from the channel's public page, because bots cannot read a channel's history.
-- **Resources:** curated books, videos, links and tools, and interview prep items (`?start=resources` or `/resources`). The admin adds items with `/addresource` (`category | title | url (optional) | note (optional)`) and removes them with `/delresource <id>`.
-- **Interview Questions:** real interview questions served as native Telegram quiz polls (`?start=questions` or `/questions`). The first 3 questions are free; inviting 2 distinct friends to the channel through a personal invite link unlocks all of them (and DMs the user as soon as the 2nd friend joins). The admin adds questions by sending a native Quiz Poll or using `/addquestion`, and removes them with `/delquestion <id>`.
+- **Resources:** curated books, videos, links and tools, and interview prep items (`?start=resources` or `/resources`). Anyone can suggest one with `/addresource` or **➕ Suggest a resource** (it goes to the admin for approval before appearing); the admin adds directly and removes with `/delresource <id>`.
+- **Interview Questions:** real interview questions served as native Telegram quiz polls (`?start=questions` or `/questions`). The first 3 questions are free; inviting 2 distinct friends to the channel through a personal invite link unlocks all of them (and DMs the user as soon as the 2nd friend joins). Anyone can suggest a question by sending a native Quiz Poll, using `/addquestion`, or tapping **➕ Suggest a question** (all non-admin submissions wait for admin verification via `/pending` and **Approve** / **Reject** buttons, with secret filtering and a 5/hour rate limit); the admin adds directly and removes with `/delquestion <id>`.
 
 - **Look through the portfolio:** projects by group, each a card with a picture, links and arrows; jobs, skills, education, contact and the resume. `?start=projects`, `?start=experience` and `?start=resume` open them from a link. `src/bot/portfolio/content.ts` is an exact copy of `src/content.ts` in the Portfolio repo, so copy it again after a change there. A new project also needs `assets/projects/<slug>.jpg`, 1280 by 800. The resume comes from the website.
 - **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it. The admin also gets a button that posts the news on the channel, tagged `#articles` and without a link preview.
@@ -76,6 +76,7 @@ The live database also holds tables that are not in `schema.prisma`, and `prisma
 ```bash
 npx prisma db execute --file prisma/sql/2026-12-27-join-links.sql
 npx prisma db execute --file prisma/sql/2026-12-27-resources-and-questions.sql
+npx prisma db execute --file prisma/sql/2026-12-27-pending-submissions.sql
 ```
 
 ## Start with the computer (Linux)
