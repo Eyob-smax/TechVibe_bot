@@ -33,6 +33,7 @@ import { ReferralsService } from './referrals.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
 import { JobsService } from './jobs.service.js';
+import { InlineService } from './inline.service.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
@@ -94,6 +95,7 @@ export class BotUpdate {
     private readonly submissions: SubmissionsService,
     private readonly stats: StatsService,
     private readonly jobs: JobsService,
+    private readonly inline: InlineService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -160,6 +162,11 @@ export class BotUpdate {
     this.subscription.onChatMember(ctx);
     await this.joinLinks.onChatMember(ctx);
     await this.referrals.onChatMember(ctx);
+  }
+
+  @On('inline_query')
+  async onInlineQuery(@Ctx() ctx: Context) {
+    await this.inline.handleInlineQuery(ctx);
   }
 
   @Start()

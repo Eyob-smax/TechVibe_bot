@@ -55,6 +55,7 @@ try {
         'channel_post',
         'edited_channel_post',
         'callback_query',
+        'inline_query',
         // Sent only when asked for by name: who joins and leaves the channel.
         'chat_member',
       ],

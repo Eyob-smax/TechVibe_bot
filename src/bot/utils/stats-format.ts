@@ -57,6 +57,7 @@ const FEATURE_LABELS: Record<string, string> = {
   posts: 'Last 5 Posts',
   articles: 'Find an Article',
   article_search: 'Article searches',
+  inline: 'Inline searches',
   ask: 'Ask Eyob button',
 };
 
