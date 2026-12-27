@@ -9,6 +9,7 @@ import { InterviewQuestionsService } from './interview-questions.service.js';
 import { StatsService } from './stats.service.js';
 import { JobsService } from './jobs.service.js';
 import { BookmarksService } from './bookmarks.service.js';
+import { RecapService } from './recap.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   CHANNEL_URL,
@@ -42,6 +43,7 @@ export class MenuService {
     private readonly stats: StatsService,
     private readonly jobs: JobsService,
     private readonly bookmarks: BookmarksService,
+    private readonly recap: RecapService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -65,6 +67,7 @@ export class MenuService {
       await this.interviewQuestions.sendHome(ctx);
     else if (payload === 'jobs') await this.jobs.sendHome(ctx);
     else if (payload === 'saved') await this.bookmarks.sendSaved(ctx);
+    else if (payload === 'recap') await this.recap.sendRecap(ctx);
     else if (payload && /^apply-\d+$/.test(payload)) {
       await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
     } else return false;

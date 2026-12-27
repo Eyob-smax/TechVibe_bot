@@ -116,3 +116,8 @@ export type JobApplication = Prisma.JobApplicationModel
  * A subscriber's saved article, resource, or job for their personal reading list.
  */
 export type Bookmark = Prisma.BookmarkModel
+/**
+ * Model WeeklyRecap
+ * Cached weekly digest (generated once with a 1-sentence AI summary and reused for everyone).
+ */
+export type WeeklyRecap = Prisma.WeeklyRecapModel

@@ -1601,6 +1601,61 @@ try {
         assert.match(afterDbDelete.text, /Read that/);
         assert.doesNotMatch(afterDbDelete.text, /DDIA/);
       },
+    'weekly recap generates once with AI, caches for everyone, and posts once':
+      async () => {
+        // Add a fresh resource so the last-7-days recap has content without changing Post count.
+        message(
+          '/addresource videos | Weekly Demo | https://youtu.be/demo | Great talk',
+          { from: ADMIN },
+        );
+        await settle();
+
+        asked.length = 0;
+        geminiReply = 'This week covered Weekly Demo and fresh quizzes.';
+
+        // 1. Admin runs /recap -> generates once with Gemini and caches it.
+        message('/recap', { from: ADMIN });
+        const [adminRecap] = await settle();
+        assert.equal(asked.length, 1);
+        assert.match(adminRecap.text, /This week on @devwitheyob/);
+        assert.match(
+          adminRecap.text,
+          /This week covered Weekly Demo and fresh quizzes\./,
+        );
+        assert.match(adminRecap.text, /Weekly Demo/);
+        const postBtn = adminRecap.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('recap:post:'));
+        assert.ok(postBtn);
+        assert.equal(sql('SELECT count(*) FROM "WeeklyRecap"'), '1');
+
+        // 2. Two subscribers run /recap -> zero extra Gemini calls, identical cached message.
+        message('/recap', { from: 5 });
+        const [sub1] = await settle();
+        message('/recap', { from: 99 });
+        const [sub2] = await settle();
+        assert.equal(asked.length, 1);
+        assert.equal(sub1.text, adminRecap.text);
+        assert.equal(sub2.text, adminRecap.text);
+
+        // 3. Admin posts to channel; double-tap does not post twice.
+        const previewMsg = sent(adminRecap, 301);
+        callback(ADMIN, postBtn.callback_data, previewMsg);
+        const postCalls = await settle();
+        const channelPosts = postCalls.filter(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.equal(channelPosts.length, 1);
+
+        callback(ADMIN, postBtn.callback_data, previewMsg);
+        const secondCalls = await settle();
+        assert.equal(
+          secondCalls.filter((c) => c.chat_id === '@devwitheyob').length,
+          0,
+        );
+
+        geminiReply = null;
+      },
     'in a group it answers only /ask, by pointing to private': async () => {
       const chat = { id: -5, type: 'supergroup' };
       message('go', { chat });

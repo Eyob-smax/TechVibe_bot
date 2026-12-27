@@ -60,6 +60,7 @@ const FEATURE_LABELS: Record<string, string> = {
   inline: 'Inline searches',
   saved: 'Saved list (/saved)',
   bookmark_save: 'Bookmarks saved',
+  recap: 'Weekly recap (/recap)',
   ask: 'Ask Eyob button',
 };
 

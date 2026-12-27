@@ -398,7 +398,8 @@ export const ModelName = {
   BotStat: 'BotStat',
   Job: 'Job',
   JobApplication: 'JobApplication',
-  Bookmark: 'Bookmark'
+  Bookmark: 'Bookmark',
+  WeeklyRecap: 'WeeklyRecap'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -414,7 +415,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1528,6 +1529,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    WeeklyRecap: {
+      payload: Prisma.$WeeklyRecapPayload<ExtArgs>
+      fields: Prisma.WeeklyRecapFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.WeeklyRecapFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.WeeklyRecapFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        findFirst: {
+          args: Prisma.WeeklyRecapFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.WeeklyRecapFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        findMany: {
+          args: Prisma.WeeklyRecapFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>[]
+        }
+        create: {
+          args: Prisma.WeeklyRecapCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        createMany: {
+          args: Prisma.WeeklyRecapCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.WeeklyRecapCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>[]
+        }
+        delete: {
+          args: Prisma.WeeklyRecapDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        update: {
+          args: Prisma.WeeklyRecapUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        deleteMany: {
+          args: Prisma.WeeklyRecapDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.WeeklyRecapUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.WeeklyRecapUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>[]
+        }
+        upsert: {
+          args: Prisma.WeeklyRecapUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$WeeklyRecapPayload>
+        }
+        aggregate: {
+          args: Prisma.WeeklyRecapAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateWeeklyRecap>
+        }
+        groupBy: {
+          args: Prisma.WeeklyRecapGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.WeeklyRecapGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.WeeklyRecapCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.WeeklyRecapCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1735,6 +1810,21 @@ export const BookmarkScalarFieldEnum = {
 } as const
 
 export type BookmarkScalarFieldEnum = (typeof BookmarkScalarFieldEnum)[keyof typeof BookmarkScalarFieldEnum]
+
+
+export const WeeklyRecapScalarFieldEnum = {
+  id: 'id',
+  weekKey: 'weekKey',
+  summary: 'summary',
+  html: 'html',
+  itemCount: 'itemCount',
+  sentToAdminAt: 'sentToAdminAt',
+  postedMessageId: 'postedMessageId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[keyof typeof WeeklyRecapScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -1976,6 +2066,7 @@ export type GlobalOmitConfig = {
   job?: Prisma.JobOmit
   jobApplication?: Prisma.JobApplicationOmit
   bookmark?: Prisma.BookmarkOmit
+  weeklyRecap?: Prisma.WeeklyRecapOmit
 }
 
 /* Types for Logging */

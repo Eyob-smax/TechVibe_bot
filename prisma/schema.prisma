@@ -177,3 +177,16 @@ model Bookmark {
   @@unique([userId, kind, itemId])
   @@index([userId, createdAt])
 }
+
+/// Cached weekly digest (generated once with a 1-sentence AI summary and reused for everyone).
+model WeeklyRecap {
+  id              Int       @id @default(autoincrement())
+  weekKey         String    @unique
+  summary         String?
+  html            String
+  itemCount       Int       @default(0)
+  sentToAdminAt   DateTime?
+  postedMessageId Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
