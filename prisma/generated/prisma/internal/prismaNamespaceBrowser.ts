@@ -62,7 +62,9 @@ export const ModelName = {
   Referral: 'Referral',
   ReferralJoin: 'ReferralJoin',
   PendingSubmission: 'PendingSubmission',
-  BotStat: 'BotStat'
+  BotStat: 'BotStat',
+  Job: 'Job',
+  JobApplication: 'JobApplication'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -205,6 +207,39 @@ export const BotStatScalarFieldEnum = {
 } as const
 
 export type BotStatScalarFieldEnum = (typeof BotStatScalarFieldEnum)[keyof typeof BotStatScalarFieldEnum]
+
+
+export const JobScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  location: 'location',
+  compensation: 'compensation',
+  details: 'details',
+  deadline: 'deadline',
+  status: 'status',
+  channelMessageId: 'channelMessageId',
+  createdAt: 'createdAt'
+} as const
+
+export type JobScalarFieldEnum = (typeof JobScalarFieldEnum)[keyof typeof JobScalarFieldEnum]
+
+
+export const JobApplicationScalarFieldEnum = {
+  id: 'id',
+  jobId: 'jobId',
+  applicantId: 'applicantId',
+  applicantName: 'applicantName',
+  applicantUsername: 'applicantUsername',
+  cvFileId: 'cvFileId',
+  cvFileName: 'cvFileName',
+  note: 'note',
+  status: 'status',
+  adminComment: 'adminComment',
+  createdAt: 'createdAt',
+  reviewedAt: 'reviewedAt'
+} as const
+
+export type JobApplicationScalarFieldEnum = (typeof JobApplicationScalarFieldEnum)[keyof typeof JobApplicationScalarFieldEnum]
 
 
 export const SortOrder = {

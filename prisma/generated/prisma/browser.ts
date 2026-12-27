@@ -79,3 +79,13 @@ export type PendingSubmission = Prisma.PendingSubmissionModel
  * Never stores user ids, names, or raw messages.
  */
 export type BotStat = Prisma.BotStatModel
+/**
+ * Model Job
+ * A job or internship opportunity posted by the admin.
+ */
+export type Job = Prisma.JobModel
+/**
+ * Model JobApplication
+ * One subscriber's CV application for a Job.
+ */
+export type JobApplication = Prisma.JobApplicationModel

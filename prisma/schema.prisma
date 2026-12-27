@@ -129,3 +129,39 @@ model BotStat {
   @@id([day, event, target])
   @@index([event, day])
 }
+
+/// A job or internship opportunity posted by the admin.
+model Job {
+  id               Int              @id @default(autoincrement())
+  title            String
+  location         String
+  compensation     String?
+  details          String
+  deadline         String?
+  status           String           @default("open")
+  channelMessageId Int?
+  createdAt        DateTime         @default(now())
+  applications     JobApplication[]
+
+  @@index([status, createdAt])
+}
+
+/// One subscriber's CV application for a Job.
+model JobApplication {
+  id                Int       @id @default(autoincrement())
+  jobId             Int
+  applicantId       BigInt
+  applicantName     String
+  applicantUsername String?
+  cvFileId          String
+  cvFileName        String
+  note              String?
+  status            String    @default("pending")
+  adminComment      String?
+  createdAt         DateTime  @default(now())
+  reviewedAt        DateTime?
+  job               Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, applicantId])
+  @@index([jobId, status])
+}
