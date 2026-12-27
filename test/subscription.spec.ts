@@ -8,7 +8,9 @@ import type { QuestionsService } from '../src/bot/questions.service.js';
 import type { StatsService } from '../src/bot/stats.service.js';
 
 function makeService(requireSubscription?: string) {
-  const getChatMember = jest.fn().mockResolvedValue({ status: 'left' });
+  const getChatMember = jest
+    .fn<() => Promise<{ status: string }>>()
+    .mockResolvedValue({ status: 'left' });
   const config = {
     getOrThrow: () => '@devwitheyob',
     get: (key: string) =>
@@ -41,7 +43,9 @@ const privateCtx = () =>
     chat: { type: 'private' },
     from: { id: 999 },
     message: { text: 'hello' },
-    replyWithHTML: jest.fn().mockResolvedValue(undefined),
+    replyWithHTML: jest
+      .fn<() => Promise<undefined>>()
+      .mockResolvedValue(undefined),
   }) as unknown as Context;
 
 describe('SubscriptionService', () => {
