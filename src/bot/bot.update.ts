@@ -1,15 +1,61 @@
-import { Command, Ctx, Hears, Help, On, Start, Update } from 'nestjs-telegraf';
-import { Context } from 'telegraf';
+import { Logger } from '@nestjs/common';
+import {
+  Command,
+  Ctx,
+  Hears,
+  Help,
+  InjectBot,
+  On,
+  Start,
+  Update,
+} from 'nestjs-telegraf';
+import { Context, Telegraf } from 'telegraf';
 import { BotService } from './bot.service.js';
 import { RULES } from './utils/post-rules.js';
 import { NewsService } from '../news/news.service.js';
+import { PostsService } from '../posts/posts.service.js';
+import { Article, articleTitle } from '../posts/article-search.js';
+import { QuestionsService } from './questions.service.js';
+import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
+
+const COMMANDS = [
+  { command: 'ask', description: 'Ask Eyob something, without your name' },
+  { command: 'help', description: 'What I can do' },
+  { command: 'rules', description: 'How I handle channel posts' },
+];
+
+const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
+
+const articleLine = ({ post, post_link, date }: Article) => {
+  const title = escapeHtml(articleTitle(post));
+  const day = date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `• ${post_link ? `<a href="${escapeHtml(post_link)}">${title}</a>` : title} (${day})`;
+};
 
 @Update()
 export class BotUpdate {
+  private readonly logger = new Logger(BotUpdate.name);
+
   constructor(
     private readonly botService: BotService,
     private readonly newsService: NewsService,
+    private readonly questions: QuestionsService,
+    private readonly posts: PostsService,
+    @InjectBot() private readonly bot: Telegraf,
   ) {}
+
+  /** Fills the menu button in Telegram. The bot works without it. */
+  async publishCommands() {
+    try {
+      await this.bot.telegram.setMyCommands(COMMANDS);
+    } catch (error) {
+      this.logger.warn(`Menu not updated: ${(error as Error).message}`);
+    }
+  }
 
   // Registered first: @Hears and @Command also match channel posts, so a post
   // saying just "hi" would otherwise be answered instead of processed.
@@ -25,25 +71,48 @@ export class BotUpdate {
 
   @On('callback_query')
   async onCallbackQuery(@Ctx() ctx: Context) {
+    if (await this.questions.handleButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
   }
 
   @Start()
-  async onStart(@Ctx() ctx: Context) {
-    await ctx.reply('👋 Hello! Welcome to the TechVibe bot!');
+  async onStart(@Ctx() ctx: Context & { startPayload?: string }) {
+    // From a link in the channel: t.me/<bot>?start=ask
+    if (ctx.startPayload === 'ask' && isPrivate(ctx)) {
+      await this.questions.prompt(ctx);
+      return;
+    }
+    await ctx.reply(
+      `👋 Hello! Welcome to the TechVibe bot!\n\nSend me a topic, like Redis, and I will look for it in the ${CHANNEL_MENTION} articles and the news.\nSend /ask to ask Eyob something without your name.`,
+    );
+  }
+
+  @Command('ask')
+  async onAsk(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) {
+      // Everyone here can see who is asking.
+      await ctx.reply(
+        `Ask me in private, so nobody sees it is you: https://t.me/${ctx.botInfo.username}?start=ask`,
+      );
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    const question = text.replace(/^\/ask(?:@\w+)?/i, '').trim();
+    if (question) await this.questions.receive(ctx, question);
+    else await this.questions.prompt(ctx);
   }
 
   @Help()
   async onHelp(@Ctx() ctx: Context) {
     await ctx.reply(
-      '💡 Send me a topic and I will find the latest tech news about it.\n/about tells you what else I do, and /rules how I handle channel posts.',
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/ask sends Eyob a question without your name.\n/about tells you what else I do, and /rules how I handle channel posts.`,
     );
   }
 
   @Command('about')
   async onAbout(@Ctx() ctx: Context) {
     await ctx.reply(
-      'I look after the @devwitheyob channel: I tag new posts, save articles to the dev journal on the portfolio, and suggest grammar fixes.',
+      'I look after the @devwitheyob channel: I tag new posts, save articles to the dev journal on the portfolio, and suggest grammar fixes. I also pass on anonymous questions and find old articles.',
     );
   }
 
@@ -59,24 +128,58 @@ export class BotUpdate {
 
   @On('text')
   async onText(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (await this.questions.handleReply(ctx)) return;
+
     const topic = (ctx.message as { text: string }).text.trim();
     if (topic.startsWith('/')) {
       await ctx.reply('I do not know that command. Try /help.');
       return;
     }
 
-    let articles: string[];
+    const found = await this.sendArticles(ctx, topic);
+
+    let news: string[];
     try {
-      articles = await this.newsService.findArticles(topic);
+      news = await this.newsService.findArticles(topic);
     } catch {
-      await ctx.reply('I could not fetch the news right now. Try again later.');
+      // Someone who already has articles to read does not need to hear this.
+      if (!found) {
+        await ctx.reply(
+          'I have no article about that, and I could not fetch the news right now. Try again later.',
+        );
+      }
       return;
     }
 
-    if (articles.length === 0) {
-      await ctx.reply('I found no news about that.');
-      return;
+    if (news.length === 0 && !found) {
+      await ctx.reply(
+        'I found no article or news about that. Send /ask to ask Eyob about it.',
+      );
     }
-    for (const article of articles) await ctx.replyWithHTML(article);
+    for (const item of news) await ctx.replyWithHTML(item);
+  }
+
+  /** Photos, voice messages and so on. Only an answer to the bot needs a reply. */
+  @On('message')
+  async onOtherMessage(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.questions.handleReply(ctx);
+  }
+
+  /** Returns whether there was anything to send. */
+  private async sendArticles(ctx: Context, topic: string): Promise<boolean> {
+    let articles: Article[];
+    try {
+      articles = await this.posts.findArticles(topic);
+    } catch (error) {
+      this.logger.error(`Article search failed: ${(error as Error).message}`);
+      return false;
+    }
+    if (articles.length === 0) return false;
+    await ctx.replyWithHTML(
+      `📚 From ${CHANNEL_MENTION}:\n\n${articles.map(articleLine).join('\n')}`,
+      { link_preview_options: { is_disabled: true } },
+    );
+    return true;
   }
 }

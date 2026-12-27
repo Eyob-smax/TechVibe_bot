@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
 import { IPost } from '../bot/utils/types.js';
+import { Article, searchArticles } from './article-search.js';
+
+/** Far more than there are; only a guard against loading an endless table. */
+const MAX_SEARCHED = 1000;
 
 const WITH_TAGS = { PostTag: { include: { Tag: true } } };
 
@@ -29,6 +33,24 @@ export class PostsService {
           }
         : {},
     });
+  }
+
+  /** The journal articles that best match a topic, best first. */
+  async findArticles(topic: string): Promise<Article[]> {
+    const posts = await this.databaseService.post.findMany({
+      take: MAX_SEARCHED,
+      orderBy: { date: 'desc' },
+      include: WITH_TAGS,
+    });
+    return searchArticles(
+      posts.map(({ post, post_link, date, PostTag }) => ({
+        post,
+        post_link,
+        date,
+        tags: PostTag.map(({ Tag }) => Tag.tag),
+      })),
+      topic,
+    );
   }
 
   /**

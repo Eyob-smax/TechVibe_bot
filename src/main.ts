@@ -26,6 +26,7 @@ if (problems.length > 0) {
 try {
   // Imported late: modules read the environment while they are being loaded.
   const { AppModule } = await import('./app.module.js');
+  const { BotUpdate } = await import('./bot/bot.update.js');
   const app = await NestFactory.create(AppModule, { abortOnError: false });
   // Without this, stopping the service never tells Telegram we have gone.
   app.enableShutdownHooks();
@@ -50,7 +51,10 @@ try {
         'callback_query',
       ],
     },
-    () => logger.log(`🤖 @${bot.botInfo?.username} is running`),
+    () => {
+      logger.log(`🤖 @${bot.botInfo?.username} is running`);
+      void app.get(BotUpdate).publishCommands();
+    },
   );
 } catch (error) {
   const code = error instanceof TelegramError ? error.code : undefined;

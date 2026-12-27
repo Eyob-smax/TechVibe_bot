@@ -16,7 +16,16 @@ It also follows these rules, which `/rules` lists in Telegram:
 
 The topic words, spelling corrections and secret patterns are lists in `src/bot/utils/post-rules.ts`.
 
-In a private chat, it replies to any topic with the latest news article about it.
+In a private chat, anyone can:
+
+- **Search:** send a topic, like `Redis`, to get up to five matching articles from the journal, then the latest news article about it.
+- **Ask anonymously:** send `/ask` and a question. `https://t.me/<bot username>?start=ask` opens the question box directly, for a link on the channel.
+
+### Answering questions
+
+The admin gets each question as a message, without the sender. Reply to it with an answer, and the bot shows the finished post, with the question quoted above the answer and the `#sma` tag. It goes live only with **Post it**. To change the answer, reply to the question or the draft again.
+
+Who asked is not stored or logged. The bot keeps the sender's id in memory for an hour, only to limit each person to five questions an hour. The questions themselves exist only in the admin's chat.
 
 ## Tags that control the bot
 
@@ -38,7 +47,7 @@ cp .env.example .env    # then fill it in
 npm run start:dev
 ```
 
-The bot must be an admin of the channel with permission to edit messages. Send it `/start` once so it can message you.
+The bot must be an admin of the channel with permission to post and edit messages. Send it `/start` once so it can message you.
 
 ## Start with the computer (Linux)
 
