@@ -43,3 +43,22 @@ model Message {
 
   createdAt DateTime @default(now())
 }
+
+/// An invite link to the channel, made for one place: TikTok, LinkedIn...
+model JoinLink {
+  id        Int           @id @default(autoincrement())
+  name      String        @unique
+  url       String        @unique
+  createdAt DateTime      @default(now())
+  joins     ChannelJoin[]
+}
+
+/// Someone joined the channel. Never says who; no link means they came another way.
+model ChannelJoin {
+  id     Int       @id @default(autoincrement())
+  date   DateTime
+  linkId Int?
+  link   JoinLink? @relation(fields: [linkId], references: [id])
+
+  @@index([linkId, date])
+}

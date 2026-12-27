@@ -54,7 +54,9 @@ export const ModelName = {
   Post: 'Post',
   PostTag: 'PostTag',
   Tag: 'Tag',
-  Message: 'Message'
+  Message: 'Message',
+  JoinLink: 'JoinLink',
+  ChannelJoin: 'ChannelJoin'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -112,6 +114,25 @@ export const MessageScalarFieldEnum = {
 } as const
 
 export type MessageScalarFieldEnum = (typeof MessageScalarFieldEnum)[keyof typeof MessageScalarFieldEnum]
+
+
+export const JoinLinkScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  url: 'url',
+  createdAt: 'createdAt'
+} as const
+
+export type JoinLinkScalarFieldEnum = (typeof JoinLinkScalarFieldEnum)[keyof typeof JoinLinkScalarFieldEnum]
+
+
+export const ChannelJoinScalarFieldEnum = {
+  id: 'id',
+  date: 'date',
+  linkId: 'linkId'
+} as const
+
+export type ChannelJoinScalarFieldEnum = (typeof ChannelJoinScalarFieldEnum)[keyof typeof ChannelJoinScalarFieldEnum]
 
 
 export const SortOrder = {

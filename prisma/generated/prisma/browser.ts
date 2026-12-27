@@ -37,3 +37,13 @@ export type Tag = Prisma.TagModel
  * 
  */
 export type Message = Prisma.MessageModel
+/**
+ * Model JoinLink
+ * An invite link to the channel, made for one place: TikTok, LinkedIn...
+ */
+export type JoinLink = Prisma.JoinLinkModel
+/**
+ * Model ChannelJoin
+ * Someone joined the channel. Never says who; no link means they came another way.
+ */
+export type ChannelJoin = Prisma.ChannelJoinModel

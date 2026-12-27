@@ -20,7 +20,7 @@ const config: runtime.GetPrismaClientConfig = {
   "clientVersion": "7.2.0",
   "engineVersion": "0c8ef2ce45c83248ab3df073180d5eda9e8be7a3",
   "activeProvider": "postgresql",
-  "inlineSchema": "// This is your Prisma schema file,\n// learn more about it in the docs: https://pris.ly/d/prisma-schema\n\n// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?\n// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init\n\ngenerator client {\n  provider = \"prisma-client\"\n  output   = \"./generated/prisma\"\n}\n\ndatasource db {\n  provider = \"postgresql\"\n}\n\nmodel Post {\n  id          Int       @id @default(autoincrement())\n  post        String\n  post_link   String?\n  date_string String\n  createdAt   DateTime  @default(now())\n  updatedAt   DateTime\n  date        DateTime\n  PostTag     PostTag[]\n}\n\nmodel PostTag {\n  postId Int\n  tagId  Int\n  Post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)\n  Tag    Tag  @relation(fields: [tagId], references: [id])\n\n  @@id([postId, tagId])\n}\n\nmodel Tag {\n  id      Int       @id @default(autoincrement())\n  tag     String    @unique\n  PostTag PostTag[]\n}\n\nmodel Message {\n  id      Int     @id @default(autoincrement())\n  name    String?\n  email   String?\n  subject String?\n  message String\n\n  createdAt DateTime @default(now())\n}\n",
+  "inlineSchema": "generator client {\n  provider = \"prisma-client\"\n  output   = \"./generated/prisma\"\n}\n\ndatasource db {\n  provider = \"postgresql\"\n}\n\nmodel Post {\n  id          Int       @id @default(autoincrement())\n  post        String\n  post_link   String?\n  date_string String\n  createdAt   DateTime  @default(now())\n  updatedAt   DateTime\n  date        DateTime\n  PostTag     PostTag[]\n}\n\nmodel PostTag {\n  postId Int\n  tagId  Int\n  Post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)\n  Tag    Tag  @relation(fields: [tagId], references: [id])\n\n  @@id([postId, tagId])\n}\n\nmodel Tag {\n  id      Int       @id @default(autoincrement())\n  tag     String    @unique\n  PostTag PostTag[]\n}\n\nmodel Message {\n  id      Int     @id @default(autoincrement())\n  name    String?\n  email   String?\n  subject String?\n  message String\n\n  createdAt DateTime @default(now())\n}\n\n/// An invite link to the channel, made for one place: TikTok, LinkedIn...\nmodel JoinLink {\n  id        Int           @id @default(autoincrement())\n  name      String        @unique\n  url       String        @unique\n  createdAt DateTime      @default(now())\n  joins     ChannelJoin[]\n}\n\n/// Someone joined the channel. Never says who; no link means they came another way.\nmodel ChannelJoin {\n  id     Int       @id @default(autoincrement())\n  date   DateTime\n  linkId Int?\n  link   JoinLink? @relation(fields: [linkId], references: [id])\n\n  @@index([linkId, date])\n}\n",
   "runtimeDataModel": {
     "models": {},
     "enums": {},
@@ -28,7 +28,7 @@ const config: runtime.GetPrismaClientConfig = {
   }
 }
 
-config.runtimeDataModel = JSON.parse("{\"models\":{\"Post\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"post\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"post_link\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"date_string\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"date\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"PostTag\",\"kind\":\"object\",\"type\":\"PostTag\",\"relationName\":\"PostToPostTag\"}],\"dbName\":null},\"PostTag\":{\"fields\":[{\"name\":\"postId\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tagId\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"Post\",\"kind\":\"object\",\"type\":\"Post\",\"relationName\":\"PostToPostTag\"},{\"name\":\"Tag\",\"kind\":\"object\",\"type\":\"Tag\",\"relationName\":\"PostTagToTag\"}],\"dbName\":null},\"Tag\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tag\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"PostTag\",\"kind\":\"object\",\"type\":\"PostTag\",\"relationName\":\"PostTagToTag\"}],\"dbName\":null},\"Message\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"name\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"email\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"subject\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"message\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null}},\"enums\":{},\"types\":{}}")
+config.runtimeDataModel = JSON.parse("{\"models\":{\"Post\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"post\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"post_link\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"date_string\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"updatedAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"date\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"PostTag\",\"kind\":\"object\",\"type\":\"PostTag\",\"relationName\":\"PostToPostTag\"}],\"dbName\":null},\"PostTag\":{\"fields\":[{\"name\":\"postId\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tagId\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"Post\",\"kind\":\"object\",\"type\":\"Post\",\"relationName\":\"PostToPostTag\"},{\"name\":\"Tag\",\"kind\":\"object\",\"type\":\"Tag\",\"relationName\":\"PostTagToTag\"}],\"dbName\":null},\"Tag\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"tag\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"PostTag\",\"kind\":\"object\",\"type\":\"PostTag\",\"relationName\":\"PostTagToTag\"}],\"dbName\":null},\"Message\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"name\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"email\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"subject\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"message\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"}],\"dbName\":null},\"JoinLink\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"name\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"url\",\"kind\":\"scalar\",\"type\":\"String\"},{\"name\":\"createdAt\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"joins\",\"kind\":\"object\",\"type\":\"ChannelJoin\",\"relationName\":\"ChannelJoinToJoinLink\"}],\"dbName\":null},\"ChannelJoin\":{\"fields\":[{\"name\":\"id\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"date\",\"kind\":\"scalar\",\"type\":\"DateTime\"},{\"name\":\"linkId\",\"kind\":\"scalar\",\"type\":\"Int\"},{\"name\":\"link\",\"kind\":\"object\",\"type\":\"JoinLink\",\"relationName\":\"ChannelJoinToJoinLink\"}],\"dbName\":null}},\"enums\":{},\"types\":{}}")
 
 async function decodeBase64AsWasm(wasmBase64: string): Promise<WebAssembly.Module> {
   const { Buffer } = await import('node:buffer')
@@ -213,6 +213,26 @@ export interface PrismaClient<
     * ```
     */
   get message(): Prisma.MessageDelegate<ExtArgs, { omit: OmitOpts }>;
+
+  /**
+   * `prisma.joinLink`: Exposes CRUD operations for the **JoinLink** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more JoinLinks
+    * const joinLinks = await prisma.joinLink.findMany()
+    * ```
+    */
+  get joinLink(): Prisma.JoinLinkDelegate<ExtArgs, { omit: OmitOpts }>;
+
+  /**
+   * `prisma.channelJoin`: Exposes CRUD operations for the **ChannelJoin** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more ChannelJoins
+    * const channelJoins = await prisma.channelJoin.findMany()
+    * ```
+    */
+  get channelJoin(): Prisma.ChannelJoinDelegate<ExtArgs, { omit: OmitOpts }>;
 }
 
 export function getPrismaClientClass(): PrismaClientConstructor {
