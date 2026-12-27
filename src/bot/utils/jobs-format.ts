@@ -163,6 +163,28 @@ export function formatChannelJobPost(
   ].join('\n');
 }
 
+export function formatChannelJobTeaser(
+  job: JobRecord,
+  botUsername?: string,
+): string {
+  const meta = [
+    `📍 ${escapeHtml(job.location)}`,
+    ...(job.compensation ? [`💰 ${escapeHtml(job.compensation)}`] : []),
+  ].join(' · ');
+  return [
+    '💼 <b>New Job on the Bot — Go Check It Out!</b>',
+    '',
+    `<b>${escapeHtml(job.title)}</b>`,
+    meta,
+    '',
+    'A new job opening is live on the bot. Tap below to view the full details and apply with your CV!',
+    '',
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #jobs',
+  ].join('\n');
+}
+
 export const statusBadge = (status: string): string => {
   if (status === 'approved') return '✅ Approved';
   if (status === 'rejected') return '❌ Rejected';
