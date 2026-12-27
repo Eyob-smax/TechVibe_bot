@@ -22,6 +22,11 @@ let pollError = null;
 let editsFail = false;
 /** Chat the fake Telegram refuses to deliver to, once or for a while. */
 let unreachable = null;
+/** What the fake Gemini answers; by default its first text, with a typo fixed. */
+let geminiReply = null;
+let fileFails = false;
+/** What the fake Gemini was sent. */
+const asked = [];
 
 const body = async (req) => {
   let raw = '';
@@ -35,8 +40,18 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
   };
+  if (req.url.startsWith('/file/')) {
+    res.writeHead(fileFails ? 404 : 200);
+    return res.end('sound');
+  }
   if (req.url.includes(':generateContent')) {
-    const text = data.contents[0].parts[0].text.replace('teh', 'the');
+    if (geminiReply === 'BAD_KEY') {
+      const message = 'API key not valid. Please pass a valid API key.';
+      return reply({ error: { code: 400, message, status: 'INVALID' } }, 400);
+    }
+    const { parts } = data.contents[0];
+    asked.push({ parts, system: data.systemInstruction.parts[0].text });
+    const text = geminiReply ?? parts[0].text.replace('teh', 'the');
     return reply({
       candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
     });
@@ -55,7 +70,11 @@ const server = createServer(async (req, res) => {
     if (!queue.length) await sleep(50);
     return ok(queue.splice(0));
   }
-  if (method !== 'deleteWebhook') calls.push({ method, ...data });
+  if (method === 'getFile') {
+    return ok({ file_id: data.file_id, file_path: 'voice/1.oga' });
+  }
+  if (!['deleteWebhook', 'sendChatAction'].includes(method))
+    calls.push({ method, ...data });
   if (editsFail && method.startsWith('editMessage')) {
     return fail(400, "Bad Request: <b> can't be edited & so on");
   }
@@ -124,6 +143,12 @@ const member = (from, to, url, chat = CHANNEL) =>
       new_chat_member: { status: to, user: { id: 5 } },
       ...(url && { invite_link: { invite_link: url } }),
     },
+  });
+const speak = (extra) =>
+  message(undefined, {
+    from: ADMIN,
+    voice: { file_id: 'v', file_size: 5, mime_type: 'audio/ogg' },
+    ...extra,
   });
 /** A message the bot sent earlier, as Telegram shows it in a reply or button. */
 const sent = ({ chat_id, text, entities }, message_id = 70) => ({
@@ -221,6 +246,7 @@ try {
   };
   let menus;
   let question;
+  let voiceDraft;
   const checks = {
     'an article is saved, dated and tagged': async () => {
       const text = 'Read this\n\n#ArticleOfTheDay #Rust';
@@ -443,6 +469,104 @@ try {
       // After that, typing is a search again.
       message('zzz', { from: ADMIN });
       assert.match((await settle())[0].text, /no article about that/);
+    },
+    'a voice note becomes a draft, and nothing is posted yet': async () => {
+      asked.length = 0;
+      geminiReply = 'Guys, Redis is fast.\n\nUse it for caching.';
+      speak();
+      const [draft, ...rest] = await settle();
+      assert.deepEqual(rest, []);
+      assert.equal(draft.chat_id, ADMIN);
+      assert.equal(
+        draft.text,
+        `${geminiReply}\n\n@devwitheyob\n#TechVibe #Redis`,
+      );
+      assert.deepEqual(asked[0].parts[0].inlineData, {
+        data: Buffer.from('sound').toString('base64'),
+        mimeType: 'audio/ogg',
+      });
+      voiceDraft = draft;
+    },
+    'a voice draft can be changed by typing or speaking': async () => {
+      const change = voiceDraft.reply_markup.inline_keyboard[0][1];
+      callback(5, change.callback_data, sent(voiceDraft));
+      assert.equal((await settle()).length, 1);
+      callback(ADMIN, change.callback_data, sent(voiceDraft));
+      await settle();
+      asked.length = 0;
+      geminiReply = 'Redis is fast. Docker is not a cache.';
+      message('make it shorter', { from: ADMIN });
+      const [typed] = await settle();
+      assert.match(asked[0].parts[0].text, /Use it for caching\.$/);
+      assert.match(asked[0].parts[1].text, /make it shorter/);
+      // The tags stay as they were.
+      assert.ok(typed.text.endsWith('\n#TechVibe #Redis'), typed.text);
+      callback(ADMIN, change.callback_data, sent(typed));
+      await settle();
+      asked.length = 0;
+      speak();
+      assert.equal((await settle())[0].reply_markup.inline_keyboard.length, 1);
+      assert.match(asked[0].parts[0].text, /The current post/);
+      assert.ok(asked[0].parts[1].inlineData);
+      // Once changed, a voice note is a new post again.
+      asked.length = 0;
+      speak();
+      await settle();
+      assert.ok(asked[0].parts[0].inlineData);
+    },
+    'a spoken article is posted and saved to the journal': async () => {
+      geminiReply = 'Article of the day: Spoken\n\nIt works.';
+      speak();
+      const [draft] = await settle();
+      assert.match(draft.text, /#ArticleOfTheDay/);
+      callback(ADMIN, 'answer:post', sent(draft, 80));
+      const calls = await settle();
+      assert.ok(calls.some((c) => c.chat_id === '@devwitheyob'));
+      assert.ok(calls.some((c) => /Saved to your journal/.test(c.text)));
+      const saved = `FROM "Post" WHERE post LIKE '%Spoken%'`;
+      assert.equal(sql(`SELECT count(*) ${saved}`), '1');
+      sql(`DELETE ${saved}`);
+    },
+    'a question can be answered with a voice note': async () => {
+      const [button] = question.reply_markup.inline_keyboard[0];
+      callback(ADMIN, button.callback_data, sent(question));
+      await settle();
+      asked.length = 0;
+      geminiReply = 'By building things.';
+      speak();
+      const [draft] = await settle();
+      assert.match(draft.text, /^❓ How did you learn Redis\?\n\nBy building/);
+      assert.match(asked[0].parts[0].text, /How did you learn Redis/);
+      // The same with Reply on the question.
+      speak({ reply_to_message: sent(question) });
+      assert.match((await settle())[0].text, /^❓ How did you learn Redis\?/);
+    },
+    'voice problems are explained, and followers are ignored': async () => {
+      const say = async (extra) => {
+        speak(extra);
+        const calls = await settle();
+        assert.ok(calls.every((c) => !c.reply_markup));
+        return calls[0]?.text;
+      };
+      geminiReply = 'NO_SPEECH';
+      assert.match(await say(), /could not hear any words/);
+      geminiReply = 'ghp_' + 'a1'.repeat(18);
+      assert.match(await say(), /a GitHub token/);
+      geminiReply = 'BAD_KEY';
+      assert.match(await say(), /does not accept the GOOGLE_AI_API_KEY/);
+      geminiReply = 'Fine';
+      assert.match(
+        await say({ voice: { file_id: 'v', file_size: 15 * 1024 * 1024 } }),
+        /too long for me/,
+      );
+      fileFails = true;
+      assert.match(await say(), /could not get the recording/);
+      fileFails = false;
+      asked.length = 0;
+      assert.equal(await say({ from: 5 }), undefined);
+      assert.equal(asked.length, 0);
+      geminiReply = null;
+      assert.doesNotMatch(output, /botgood|\/file\//);
     },
     'a question can be typed after /ask, without using Reply': async () => {
       message('/ask', { from: 9 });
