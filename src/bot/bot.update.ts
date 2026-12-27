@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   Command,
   Ctx,
@@ -16,6 +17,7 @@ import { NewsService } from '../news/news.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { Article, articleTitle } from '../posts/article-search.js';
 import { QuestionsService } from './questions.service.js';
+import { JoinLinksService } from './join-links.service.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const COMMANDS = [
@@ -23,6 +25,11 @@ const COMMANDS = [
   { command: 'help', description: 'What I can do' },
   { command: 'rules', description: 'How I handle channel posts' },
 ];
+const ADMIN_COMMANDS = [
+  ...COMMANDS,
+  { command: 'links', description: 'Join links, and who they brought' },
+];
+const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
 
@@ -39,19 +46,27 @@ const articleLine = ({ post, post_link, date }: Article) => {
 @Update()
 export class BotUpdate {
   private readonly logger = new Logger(BotUpdate.name);
+  private readonly adminId: number;
 
   constructor(
+    config: ConfigService,
     private readonly botService: BotService,
     private readonly newsService: NewsService,
     private readonly questions: QuestionsService,
     private readonly posts: PostsService,
+    private readonly joinLinks: JoinLinksService,
     @InjectBot() private readonly bot: Telegraf,
-  ) {}
+  ) {
+    this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
+  }
 
   /** Fills the menu button in Telegram. The bot works without it. */
   async publishCommands() {
     try {
       await this.bot.telegram.setMyCommands(COMMANDS);
+      await this.bot.telegram.setMyCommands(ADMIN_COMMANDS, {
+        scope: { type: 'chat', chat_id: this.adminId },
+      });
     } catch (error) {
       this.logger.warn(`Menu not updated: ${(error as Error).message}`);
     }
@@ -73,6 +88,11 @@ export class BotUpdate {
   async onCallbackQuery(@Ctx() ctx: Context) {
     if (await this.questions.handleButton(ctx)) return;
     await this.botService.handleCallbackQuery(ctx);
+  }
+
+  @On('chat_member')
+  async onChatMember(@Ctx() ctx: Context) {
+    await this.joinLinks.onChatMember(ctx);
   }
 
   @Start()
@@ -109,6 +129,20 @@ export class BotUpdate {
     );
   }
 
+  @Command('links')
+  async onLinks(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.joinLinks.handleCommand(
+      ctx,
+      text.replace(/^\/links(?:@\w+)?/i, '').trim(),
+    );
+  }
+
   @Command('about')
   async onAbout(@Ctx() ctx: Context) {
     await ctx.reply(
@@ -133,7 +167,7 @@ export class BotUpdate {
 
     const topic = (ctx.message as { text: string }).text.trim();
     if (topic.startsWith('/')) {
-      await ctx.reply('I do not know that command. Try /help.');
+      await ctx.reply(UNKNOWN_COMMAND);
       return;
     }
 
