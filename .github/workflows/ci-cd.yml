@@ -1,0 +1,77 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [bot]
+  push:
+    branches: [bot]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Lint, test, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:e2e
+      - run: docker build -t techvibe-bot:ci .
+
+  deploy:
+    name: Deploy to server
+    needs: verify
+    if: >-
+      github.repository == 'Eyob-smax/TechVibe_bot' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/bot') ||
+       github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-bot
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Build and restart container
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "${USER}@${HOST}" <<'EOF'
+            set -euo pipefail
+            cd ~/techvibe-bot
+            git fetch origin bot
+            git checkout -B bot origin/bot
+            docker compose build
+            docker compose up -d
+            sleep 5
+            status="$(docker inspect -f '{{.State.Status}}' techvibe-bot)"
+            test "$status" = "running"
+            docker image prune -f >/dev/null 2>&1 || true
+          EOF

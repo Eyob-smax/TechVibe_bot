@@ -102,7 +102,9 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-No open ports or TLS certificates are needed (the bot uses long polling only), and `restart: unless-stopped` keeps it running across SSH logouts and reboots. Run only one copy at a time.
+No open ports or TLS certificates are needed (the bot uses long polling only), and `restart: unless-stopped` keeps it running across SSH logouts and reboots. Run only one copy at a time. The bot DMs the admin whenever it starts or restarts.
+
+`.github/workflows/ci-cd.yml` runs type-checking, lint, unit tests, end-to-end tests, and a Docker build on pull requests to `bot`, and automatically deploys merges to `bot` using the `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, and `DEPLOY_KNOWN_HOSTS` GitHub Actions secrets.
 
 ## Checks
 
