@@ -771,7 +771,7 @@ export class JobsService {
 
     await ctx.reply(
       `✅ Application submitted for "${job.title}"! Eyob will review your CV and send you an update here.`,
-      mainKeyboard(),
+      mainKeyboard(this.questions.isAdmin(ctx)),
     );
   }
 

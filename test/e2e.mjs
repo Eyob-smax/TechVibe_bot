@@ -465,8 +465,8 @@ try {
       const [everyone, admin] = menus;
       assert.ok(has(everyone, 'start') && !has(everyone, 'links'));
       assert.equal(everyone.commands.length, 4);
-      assert.match(profile[0].short_description, /anonymous questions/);
-      assert.match(profile[1].description, /then press Start/);
+      assert.match(profile[0].short_description, /Built by @devwitheyob/);
+      assert.match(profile[1].description, /Press Start/);
       assert.equal(everyone.scope, undefined);
       assert.ok(has(admin, 'links'));
       assert.equal(admin.scope.chat_id, ADMIN);
@@ -787,7 +787,8 @@ try {
         (c) => c.method === 'sendMessage',
       );
       assert.match(welcome[0].text, /Welcome/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 8);
+      assert.match(welcome[0].text, /Built by @devwitheyob/);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 12);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
     'leaving stops the bot at once, and a question survives joining':
@@ -844,6 +845,53 @@ try {
       }
       assert.equal(seen.size, 5);
     },
+    'contribute menu, back button, and admin panel work from bottom buttons':
+      async () => {
+        // Regular user opens Contribute sub-menu and returns with Back.
+        message('➕ Contribute', { from: 5 });
+        const [contrib] = await settle();
+        assert.match(contrib.text, /Contribute to @devwitheyob/);
+        const contribBtns = contrib.reply_markup.keyboard.flat();
+        assert.ok(contribBtns.includes('💼 Submit a Job'));
+        assert.ok(contribBtns.includes('📚 Add a Resource'));
+        assert.ok(contribBtns.includes('🧠 Add a Quiz'));
+        assert.ok(contribBtns.includes('⬅️ Back'));
+
+        message('⬅️ Back', { from: 5 });
+        const [back] = await settle();
+        assert.match(back.text, /Built by @devwitheyob/);
+        assert.equal(back.reply_markup.keyboard.flat().length, 12);
+
+        // Non-admin cannot access /admin or admin bottom buttons.
+        message('/admin', { from: 5 });
+        assert.match((await settle())[0].text, /do not know that command/);
+        message('📋 Pending Queue', { from: 5 });
+        assert.deepEqual(await settle(), []);
+
+        // Admin is identified on /start and gets Admin Panel + Back.
+        message('/start', { from: ADMIN });
+        const [adminWelcome, adminPanel] = await settle();
+        assert.match(adminWelcome.text, /Eyob \(Admin\)/);
+        assert.ok(
+          adminWelcome.reply_markup.keyboard.flat().includes('🛡️ Admin Panel'),
+        );
+        assert.match(adminPanel.text, /Admin Panel/);
+        assert.ok(adminPanel.reply_markup.keyboard.flat().includes('⬅️ Back'));
+
+        message('⬅️ Back', { from: ADMIN });
+        const [adminBack] = await settle();
+        assert.ok(
+          adminBack.reply_markup.keyboard.flat().includes('📊 Bot Stats'),
+        );
+
+        // Non-admin cannot toggle activity alerts; admin toggles PAUSED -> ON.
+        message('🔔 Activity Alerts', { from: 5 });
+        assert.deepEqual(await settle(), []);
+        message('🔔 Activity Alerts', { from: ADMIN });
+        assert.match((await settle())[0].text, /PAUSED/);
+        message('🔔 Activity Alerts', { from: ADMIN });
+        assert.match((await settle())[0].text, /now ON/);
+      },
     'projects open as cards with a picture, uploaded once': async () => {
       message('/start projects');
       const [home] = await settle();
