@@ -65,7 +65,7 @@ jobs:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          rsync -az --delete \
+          rsync -rcz --delete \
             --exclude '.env' \
             --exclude '.git' \
             --exclude '.github' \
@@ -77,7 +77,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "${USER}@${HOST}" <<'EOF'
             set -euo pipefail
             cd ~/techvibe-bot
-            docker compose build
+            docker compose build || docker compose build
             docker compose up -d
             sleep 5
             status="$(docker inspect -f '{{.State.Status}}' techvibe-bot)"
