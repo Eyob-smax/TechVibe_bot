@@ -1330,13 +1330,14 @@ try {
         );
         assert.match(chPost.text, /Hiring: Backend Intern/);
         assert.match(chPost.text, /Join my TechVibe community bot: @tv_bot/);
+        assert.equal(chPost.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chPost.reply_markup.inline_keyboard[0][0].text,
+          '📄 Apply Now',
+        );
         assert.equal(
           chPost.reply_markup.inline_keyboard[0][0].url,
           'https://t.me/tv_bot?start=apply-1',
-        );
-        assert.equal(
-          chPost.reply_markup.inline_keyboard[1][0].url,
-          'https://t.me/tv_bot',
         );
 
         // 3. Non-subscriber opening ?start=apply-1 must join the channel first.
@@ -1564,11 +1565,47 @@ try {
         assert.ok(approveJobBtn);
         callback(ADMIN, approveJobBtn.callback_data, sent(jobReview));
         const approveJobCalls = await settle();
-        const chJob2 = approveJobCalls.find(
-          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        // Approving a job does NOT auto-post to the channel — it asks for confirmation first.
+        assert.equal(
+          approveJobCalls.some(
+            (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+          ),
+          false,
         );
-        assert.ok(chJob2);
-        assert.match(chJob2.text, /Hiring: Frontend Dev/);
+        const frontendJobId = Number(
+          sql('SELECT id FROM "Job" WHERE title = \'Frontend Dev\''),
+        );
+        assert.equal(
+          sql(
+            `SELECT coalesce("channelMessageId"::text, '') FROM "Job" WHERE id = ${frontendJobId}`,
+          ),
+          '',
+        );
+        const approveConfirmEdit = approveJobCalls.find(
+          (c) => c.method === 'editMessageText' && c.chat_id === ADMIN,
+        );
+        assert.ok(approveConfirmEdit);
+        assert.match(
+          approveConfirmEdit.text,
+          /Would you like to post this job to @devwitheyob\?/,
+        );
+        const confirmBtns =
+          approveConfirmEdit.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          confirmBtns.some(
+            (b) => b.callback_data === `job:publish:${frontendJobId}`,
+          ),
+        );
+        assert.ok(
+          confirmBtns.some(
+            (b) => b.callback_data === `job:tease:${frontendJobId}`,
+          ),
+        );
+        assert.ok(
+          confirmBtns.some(
+            (b) => b.callback_data === `job:ch_keep:${frontendJobId}`,
+          ),
+        );
         assert.equal(
           sql('SELECT status FROM "Job" WHERE title = \'Frontend Dev\''),
           'open',
@@ -1584,8 +1621,33 @@ try {
             /approved and is now live/.test(c.text),
         );
         assert.ok(posterLiveDm, 'job poster should be notified when live');
-        const frontendJobId = Number(
-          sql('SELECT id FROM "Job" WHERE title = \'Frontend Dev\''),
+
+        // Admin confirms publishing Job #2 to the channel -> single "Apply Now" button.
+        callback(
+          ADMIN,
+          `job:publish:${frontendJobId}`,
+          sent(approveConfirmEdit),
+        );
+        const chConfirmCalls = await settle();
+        const chJob2 = chConfirmCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chJob2);
+        assert.match(chJob2.text, /Hiring: Frontend Dev/);
+        assert.equal(chJob2.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chJob2.reply_markup.inline_keyboard[0][0].text,
+          '📄 Apply Now',
+        );
+        assert.equal(
+          chJob2.reply_markup.inline_keyboard[0][0].url,
+          `https://t.me/tv_bot?start=apply-${frontendJobId}`,
+        );
+        assert.equal(
+          sql(
+            `SELECT "channelMessageId" FROM "Job" WHERE id = ${frontendJobId}`,
+          ),
+          '999',
         );
 
         // 12. Applicant 30 applies to community job #2 -> BOTH poster (5) and admin (42) receive the CV.
@@ -2148,6 +2210,7 @@ try {
         );
         assert.ok(chGo);
         assert.match(chGo.text, /Hiring: Go Engineer/);
+        assert.equal(chGo.reply_markup.inline_keyboard.length, 1);
         assert.equal(
           sql(`SELECT "channelMessageId" FROM "Job" WHERE id = ${goId}`),
           '999',
@@ -2229,6 +2292,193 @@ try {
       assert.equal(await call('/message', key), 200);
       assert.equal(sql('SELECT count(*) FROM "Post"'), '1');
     },
+    'jobs HTTP API creates external-apply jobs, asks confirmation before posting, closes and deletes':
+      async () => {
+        const base = 'http://127.0.0.1:19500';
+        const auth = {
+          'content-type': 'application/json',
+          'x-admin-key': 'secret',
+        };
+
+        // Public list returns serialized jobs without raw postedById.
+        const listRes = await fetch(`${base}/jobs`);
+        assert.equal(listRes.status, 200);
+        const listData = await listRes.json();
+        assert.ok(Array.isArray(listData));
+        assert.ok(listData.every((j) => !('postedById' in j)));
+
+        // Unauthenticated POST is rejected.
+        const noAuthPost = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Rust Dev',
+            location: 'Remote',
+            details: 'Build services',
+          }),
+        });
+        assert.equal(noAuthPost.status, 401);
+
+        // Invalid applyUrl is rejected.
+        const badUrlRes = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: auth,
+          body: JSON.stringify({
+            title: 'Rust Dev',
+            location: 'Remote',
+            details: 'Build services',
+            applyUrl: 'javascript:alert(1)',
+          }),
+        });
+        assert.equal(badUrlRes.status, 400);
+
+        // Secret in details is rejected.
+        const secretRes = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: auth,
+          body: JSON.stringify({
+            title: 'Rust Dev',
+            location: 'Remote',
+            details: `Token ghp_${'a1'.repeat(18)}`,
+          }),
+        });
+        assert.equal(secretRes.status, 400);
+
+        // Valid POST creates open job, does NOT auto-post to channel, and DMs admin for confirmation.
+        const createRes = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: auth,
+          body: JSON.stringify({
+            title: 'Rust Dev',
+            location: 'Remote',
+            details: 'Build fast APIs',
+            compensation: '$2000',
+            deadline: 'Feb 15',
+            applyUrl: 'https://jobs.example.com/rust-dev',
+          }),
+        });
+        assert.equal(createRes.status, 201);
+        const created = await createRes.json();
+        assert.equal(created.applyUrl, 'https://jobs.example.com/rust-dev');
+        assert.equal(created.status, 'open');
+        assert.equal(created.channelMessageId, null);
+        assert.equal(
+          created.botApplyLink,
+          `https://t.me/tv_bot?start=apply-${created.id}`,
+        );
+        assert.equal('postedById' in created, false);
+
+        const apiCreateCalls = await settle();
+        assert.equal(
+          apiCreateCalls.some(
+            (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+          ),
+          false,
+        );
+        const adminConfirmDm = apiCreateCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.ok(adminConfirmDm);
+        assert.match(adminConfirmDm.text, /New job added via API/);
+        const apiBtns = adminConfirmDm.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          apiBtns.some((b) => b.callback_data === `job:publish:${created.id}`),
+        );
+        assert.ok(
+          apiBtns.some((b) => b.callback_data === `job:tease:${created.id}`),
+        );
+        assert.ok(
+          apiBtns.some((b) => b.callback_data === `job:ch_keep:${created.id}`),
+        );
+
+        // Admin confirms publishing -> single "Apply Now" button pointing to bot.
+        callback(ADMIN, `job:publish:${created.id}`, sent(adminConfirmDm));
+        const pubApiCalls = await settle();
+        const chRust = pubApiCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chRust);
+        assert.equal(chRust.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chRust.reply_markup.inline_keyboard[0][0].text,
+          '📄 Apply Now',
+        );
+        assert.equal(
+          chRust.reply_markup.inline_keyboard[0][0].url,
+          `https://t.me/tv_bot?start=apply-${created.id}`,
+        );
+
+        // Subscriber opening the bot sees the external apply link button (NOT Send CV).
+        message(`/start apply-${created.id}`, { from: 30 });
+        const [rustCard] = await settle();
+        assert.match(rustCard.text, /External application:/);
+        const rustBtns = rustCard.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          rustBtns.some((b) => b.url === 'https://jobs.example.com/rust-dev'),
+        );
+        assert.equal(
+          rustBtns.some((b) => b.callback_data === `job:apply:${created.id}`),
+          false,
+        );
+
+        // GET /jobs/:id returns channel info.
+        const getRes = await fetch(`${base}/jobs/${created.id}`);
+        assert.equal(getRes.status, 200);
+        const fetched = await getRes.json();
+        assert.equal(fetched.channelMessageId, 999);
+        assert.equal(fetched.channelPostLink, 'https://t.me/devwitheyob/999');
+
+        // PATCH /jobs/:id/close requires key, closes and edits channel post to [CLOSED].
+        assert.equal(
+          (
+            await fetch(`${base}/jobs/${created.id}/close`, {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ channelAction: 'edit' }),
+            })
+          ).status,
+          401,
+        );
+        const closeRes = await fetch(`${base}/jobs/${created.id}/close`, {
+          method: 'PATCH',
+          headers: auth,
+          body: JSON.stringify({ channelAction: 'edit' }),
+        });
+        assert.equal(closeRes.status, 200);
+        const closedJob = await closeRes.json();
+        assert.equal(closedJob.status, 'closed');
+        const closeApiCalls = await settle();
+        assert.ok(
+          closeApiCalls.some(
+            (c) =>
+              c.method === 'editMessageText' &&
+              c.chat_id === '@devwitheyob' &&
+              /\[CLOSED\]/.test(c.text),
+          ),
+        );
+
+        // DELETE /jobs/:id requires key, deletes channel post and removes DB row.
+        assert.equal(
+          (await fetch(`${base}/jobs/${created.id}`, { method: 'DELETE' }))
+            .status,
+          401,
+        );
+        const delRes = await fetch(`${base}/jobs/${created.id}`, {
+          method: 'DELETE',
+          headers: auth,
+        });
+        assert.equal(delRes.status, 200);
+        const delApiCalls = await settle();
+        assert.ok(
+          delApiCalls.some(
+            (c) =>
+              c.method === 'deleteMessage' &&
+              c.chat_id === '@devwitheyob' &&
+              c.message_id === 999,
+          ),
+        );
+        assert.equal((await fetch(`${base}/jobs/${created.id}`)).status, 404);
+      },
     'it stops cleanly': async () => {
       bot.kill('SIGTERM');
       await within(bot.exited, 'shutdown');

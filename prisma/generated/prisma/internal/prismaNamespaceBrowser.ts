@@ -220,6 +220,7 @@ export const JobScalarFieldEnum = {
   compensation: 'compensation',
   details: 'details',
   deadline: 'deadline',
+  applyUrl: 'applyUrl',
   status: 'status',
   channelMessageId: 'channelMessageId',
   postedById: 'postedById',

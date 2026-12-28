@@ -144,6 +144,7 @@ model Job {
   compensation     String?
   details          String
   deadline         String?
+  applyUrl         String?
   status           String           @default("open")
   channelMessageId Int?
   postedById       BigInt?

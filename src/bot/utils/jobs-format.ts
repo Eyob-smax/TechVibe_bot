@@ -4,6 +4,7 @@ import { communityBotTag } from './menu-buttons.js';
 export const MAX_CV_BYTES = 10 * 1024 * 1024;
 export const MAX_NOTE_LENGTH = 500;
 export const MAX_COMMENT_LENGTH = 1000;
+export const MAX_APPLY_URL_LENGTH = 500;
 const MAX_TITLE_LENGTH = 120;
 const MAX_LOCATION_LENGTH = 80;
 const MAX_DETAILS_LENGTH = 1500;
@@ -25,6 +26,7 @@ export interface JobInput {
   compensation?: string;
   details: string;
   deadline?: string;
+  applyUrl?: string;
 }
 
 export interface JobRecord {
@@ -34,6 +36,7 @@ export interface JobRecord {
   compensation?: string | null;
   details: string;
   deadline?: string | null;
+  applyUrl?: string | null;
   status: string;
   channelMessageId?: number | null;
 }
@@ -49,6 +52,37 @@ export interface ApplicationRecord {
   adminComment: string | null;
 }
 
+export function validateApplyUrl(
+  raw?: string,
+): { ok: true; url?: string } | { ok: false; error: string } {
+  const url = raw?.trim();
+  if (!url) return { ok: true, url: undefined };
+  if (url.length > MAX_APPLY_URL_LENGTH) {
+    return {
+      ok: false,
+      error: `Apply link is too long (${url.length}/${MAX_APPLY_URL_LENGTH} chars).`,
+    };
+  }
+  try {
+    const parsed = new URL(url);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      !parsed.hostname
+    ) {
+      return {
+        ok: false,
+        error: 'Apply link must be a valid http:// or https:// URL.',
+      };
+    }
+    return { ok: true, url };
+  } catch {
+    return {
+      ok: false,
+      error: 'Apply link must be a valid http:// or https:// URL.',
+    };
+  }
+}
+
 export function parseJobInput(
   raw: string,
 ): { ok: true; data: JobInput } | { ok: false; error: string } {
@@ -57,11 +91,25 @@ export function parseJobInput(
     return {
       ok: false,
       error:
-        'Use:\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30',
+        'Use:\ntitle | location | details | compensation (optional) | deadline (optional) | apply_link (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30 | https://example.com/apply',
     };
   }
 
-  const [title, location, details, compensationRaw, deadlineRaw] = parts;
+  let compensationRaw: string | undefined;
+  let deadlineRaw: string | undefined;
+  let applyUrlRaw: string | undefined;
+  if (parts.length === 4 && /^https?:\/\//i.test(parts[3])) {
+    applyUrlRaw = parts[3];
+  } else if (parts.length === 5 && /^https?:\/\//i.test(parts[4])) {
+    compensationRaw = parts[3];
+    applyUrlRaw = parts[4];
+  } else {
+    compensationRaw = parts[3];
+    deadlineRaw = parts[4];
+    applyUrlRaw = parts[5];
+  }
+
+  const [title, location, details] = parts;
   if (!title) return { ok: false, error: 'Job title cannot be empty.' };
   if (title.length > MAX_TITLE_LENGTH) {
     return {
@@ -99,9 +147,21 @@ export function parseJobInput(
     };
   }
 
+  const validatedUrl = validateApplyUrl(applyUrlRaw);
+  if (!validatedUrl.ok) {
+    return { ok: false, error: validatedUrl.error };
+  }
+
   return {
     ok: true,
-    data: { title, location, details, compensation, deadline },
+    data: {
+      title,
+      location,
+      details,
+      compensation,
+      deadline,
+      ...(validatedUrl.url ? { applyUrl: validatedUrl.url } : {}),
+    },
   };
 }
 
@@ -258,6 +318,13 @@ export function formatJobCard(
     '',
     escapeHtml(job.details),
   ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+
+  if (job.applyUrl) {
+    lines.push(
+      '',
+      "🔗 <b>External application:</b> tap the Apply Now button below to apply on the employer's site.",
+    );
+  }
 
   if (opts.isAdmin) {
     lines.push(

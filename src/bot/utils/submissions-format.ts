@@ -31,7 +31,14 @@ export function findQuestionSecret(
 
 export function findJobSecret(data: JobInput): string | undefined {
   return findSecret(
-    [data.title, data.location, data.details, data.compensation, data.deadline]
+    [
+      data.title,
+      data.location,
+      data.details,
+      data.compensation,
+      data.deadline,
+      data.applyUrl,
+    ]
       .filter(Boolean)
       .join('\n'),
   );
@@ -92,6 +99,9 @@ export function formatJobReview(
       ? [`<b>Compensation:</b> ${escapeHtml(data.compensation)}`]
       : []),
     ...(data.deadline ? [`<b>Deadline:</b> ${escapeHtml(data.deadline)}`] : []),
+    ...(data.applyUrl
+      ? [`<b>Apply link:</b> ${escapeHtml(data.applyUrl)}`]
+      : []),
     '',
     escapeHtml(data.details),
   ];
@@ -160,12 +170,15 @@ export function parseStoredJob(payload: unknown): JobInput | undefined {
   ) {
     return;
   }
+  const applyUrl =
+    typeof record.applyUrl === 'string' ? record.applyUrl.trim() : '';
   const parts = [
     record.title,
     record.location,
     record.details,
     typeof record.compensation === 'string' ? record.compensation : '',
     typeof record.deadline === 'string' ? record.deadline : '',
+    ...(applyUrl ? [applyUrl] : []),
   ];
   const parsed = parseJobInput(parts.join(' | '));
   return parsed.ok ? parsed.data : undefined;
