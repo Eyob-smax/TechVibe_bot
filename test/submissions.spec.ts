@@ -123,6 +123,14 @@ describe('submissions format and validation', () => {
         details: `Token ${token}`,
       }),
     ).toBe('a GitHub token');
+    expect(
+      findJobSecret({
+        title: 'Backend Dev',
+        location: 'Remote',
+        details: 'Build APIs',
+        applyUrl: `https://example.com/?token=${token}`,
+      }),
+    ).toBe('a GitHub token');
 
     const html = formatJobReview(
       9,
@@ -132,6 +140,7 @@ describe('submissions format and validation', () => {
         details: 'Build UI & APIs',
         compensation: 'Paid',
         deadline: 'Jan 20',
+        applyUrl: 'https://jobs.example.com/react?ref=tv',
       },
       '@selam_dev',
     );
@@ -141,6 +150,9 @@ describe('submissions format and validation', () => {
     expect(html).toContain('Build UI &amp; APIs');
     expect(html).toContain('Paid');
     expect(html).toContain('Jan 20');
+    expect(html).toContain(
+      '<b>Apply link:</b> https://jobs.example.com/react?ref=tv',
+    );
 
     expect(
       parseStoredJob({
@@ -148,6 +160,7 @@ describe('submissions format and validation', () => {
         location: 'Remote',
         details: 'Build React UI',
         compensation: 'Paid',
+        applyUrl: 'https://jobs.example.com/fe',
       }),
     ).toEqual({
       title: 'Frontend Dev',
@@ -155,6 +168,7 @@ describe('submissions format and validation', () => {
       details: 'Build React UI',
       compensation: 'Paid',
       deadline: undefined,
+      applyUrl: 'https://jobs.example.com/fe',
     });
     expect(parseStoredJob({ title: 'Only title' })).toBeUndefined();
   });

@@ -1,4 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectBot } from 'nestjs-telegraf';
 import { Context, Markup, Telegraf } from 'telegraf';
@@ -9,6 +14,7 @@ import { StatsService } from './stats.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { AlertsService } from './alerts.service.js';
+import { CreateJobDto } from './dto/jobs.dto.js';
 import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
 import {
   ApplicationRecord,
@@ -25,15 +31,12 @@ import {
   MAX_NOTE_LENGTH,
   parseJobInput,
   statusBadge,
+  validateApplyUrl,
   validateCvDocument,
 } from './utils/jobs-format.js';
-import {
-  CHANNEL_URL,
-  communityBotButton,
-  mainKeyboard,
-} from './utils/menu-buttons.js';
+import { CHANNEL_URL, mainKeyboard } from './utils/menu-buttons.js';
 import { findSecret } from './utils/post-rules.js';
-import { escapeHtml } from './utils/post-text.js';
+import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
 const HTML = {
   parse_mode: 'HTML' as const,
@@ -43,7 +46,7 @@ const HTML = {
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const POST_JOB_PROMPT =
-  'Send the job details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30';
+  'Send the job details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional) | apply_link (optional)\n\nExample (apply in bot with CV):\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30\n\nExample (external link):\nFrontend Dev | Remote | Build React apps | Paid | Jan 30 | https://example.com/apply';
 
 const { callback, url } = Markup.button;
 
@@ -817,6 +820,7 @@ export class JobsService {
         data.details,
         data.compensation ?? '',
         data.deadline ?? '',
+        data.applyUrl ?? '',
       ].join('\n'),
     );
     if (secret) {
@@ -832,13 +836,17 @@ export class JobsService {
         details: data.details,
         compensation: data.compensation ?? null,
         deadline: data.deadline ?? null,
+        applyUrl: data.applyUrl ?? null,
         status: 'draft',
         postedById: BigInt(ctx.from?.id ?? this.adminId),
       },
     });
     this.expectations.clear(ctx);
+    const applyLinkNote = created.applyUrl
+      ? `\n\n🔗 <b>External apply link (shown inside bot):</b> ${escapeHtml(created.applyUrl)}`
+      : '';
     await ctx.reply(
-      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created, ctx.botInfo?.username)}`,
+      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created, ctx.botInfo?.username)}${applyLinkNote}`,
       {
         ...HTML,
         ...Markup.inlineKeyboard([
@@ -874,19 +882,16 @@ export class JobsService {
         await ctx.answerCbQuery('This job is already posted on the channel.');
         return;
       }
+      const wasDraft = job.status === 'draft';
       const username = ctx.botInfo.username;
       const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
 
-      const botBtn = communityBotButton(username);
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
         formatChannelJobPost(job, username),
         {
           ...HTML,
-          ...Markup.inlineKeyboard([
-            [url('📄 Apply Now', applyUrl)],
-            ...(botBtn ? [[botBtn]] : []),
-          ]),
+          ...Markup.inlineKeyboard([[url('📄 Apply Now', applyUrl)]]),
         },
       );
       await this.database.job.update({
@@ -901,11 +906,13 @@ export class JobsService {
         `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
         { ...HTML, reply_markup: undefined },
       );
-      await this.alerts.notifyNewJob({
-        ...job,
-        status: 'open',
-        channelMessageId: posted.message_id,
-      });
+      if (wasDraft) {
+        await this.alerts.notifyNewJob({
+          ...job,
+          status: 'open',
+          channelMessageId: posted.message_id,
+        });
+      }
     } catch (error) {
       this.logger.error(`Could not post job #${jobId}: ${errorMessage(error)}`);
       await ctx.answerCbQuery('Failed to post to channel.');
@@ -1035,9 +1042,11 @@ export class JobsService {
       userApplication,
     });
     const buttons = [
-      ...(job.status === 'open' && !userApplication && !isPoster
-        ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
-        : []),
+      ...(job.status === 'open' && job.applyUrl
+        ? [[url('🔗 Apply Now', job.applyUrl)]]
+        : job.status === 'open' && !userApplication && !isPoster
+          ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
+          : []),
       ...(isAdmin && job.status === 'open' && !job.channelMessageId
         ? [[callback('📣 Post full job to channel', `job:publish:${job.id}`)]]
         : []),
@@ -1082,6 +1091,18 @@ export class JobsService {
       await ctx.answerCbQuery('This job is no longer accepting applications.', {
         show_alert: true,
       });
+      return;
+    }
+
+    if (job.applyUrl) {
+      await ctx.answerCbQuery();
+      await ctx.reply(
+        `🔗 Apply for <b>${escapeHtml(job.title)}</b> using the link below:`,
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([[url('🔗 Apply Now', job.applyUrl)]]),
+        },
+      );
       return;
     }
 
@@ -1507,5 +1528,216 @@ export class JobsService {
         ],
       ],
     };
+  }
+
+  private serializeJob(job: {
+    id: number;
+    title: string;
+    location: string;
+    compensation: string | null;
+    details: string;
+    deadline: string | null;
+    applyUrl: string | null;
+    status: string;
+    channelMessageId: number | null;
+    createdAt: Date;
+  }) {
+    const username = this.bot.botInfo?.username;
+    return {
+      id: job.id,
+      title: job.title,
+      location: job.location,
+      compensation: job.compensation,
+      details: job.details,
+      deadline: job.deadline,
+      applyUrl: job.applyUrl,
+      status: job.status,
+      channelMessageId: job.channelMessageId,
+      botApplyLink: username
+        ? `https://t.me/${username}?start=apply-${job.id}`
+        : null,
+      channelPostLink: job.channelMessageId
+        ? `${CHANNEL_URL}/${job.channelMessageId}`
+        : null,
+      createdAt: job.createdAt,
+    };
+  }
+
+  async listJobsApi(status: 'open' | 'closed' = 'open', limit = 20) {
+    const take = Math.max(1, Math.min(50, Math.trunc(limit) || 20));
+    const jobs = await this.database.job.findMany({
+      where: { status },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+    return jobs.map((job) => this.serializeJob(job));
+  }
+
+  async getJobApi(id: number) {
+    const job = await this.database.job.findFirst({
+      where: { id, status: { not: 'draft' } },
+    });
+    if (!job) throw new NotFoundException(`Job #${id} not found`);
+    return this.serializeJob(job);
+  }
+
+  async createJobApi(dto: CreateJobDto) {
+    const checkedUrl = validateApplyUrl(dto.applyUrl);
+    if (!checkedUrl.ok) {
+      throw new BadRequestException(checkedUrl.error);
+    }
+    const secret = findSecret(
+      [
+        dto.title,
+        dto.location,
+        dto.details,
+        dto.compensation ?? '',
+        dto.deadline ?? '',
+        checkedUrl.url ?? '',
+      ].join('\n'),
+    );
+    if (secret) {
+      throw new BadRequestException(
+        `This job post seems to contain ${secret}.`,
+      );
+    }
+    const created = await this.database.job.create({
+      data: {
+        title: dto.title.trim(),
+        location: dto.location.trim(),
+        details: dto.details.trim(),
+        compensation: dto.compensation?.trim() || null,
+        deadline: dto.deadline?.trim() || null,
+        applyUrl: checkedUrl.url ?? null,
+        status: 'open',
+        channelMessageId: null,
+        postedById: BigInt(this.adminId),
+      },
+    });
+    this.logger.log(`[Audit] action=api.job.create target=${created.id}`);
+
+    if (dto.notifyAdmin !== false) {
+      const preview = [
+        `🆕 <b>New job added via API (Job #${created.id})</b>`,
+        '',
+        formatChannelJobPost(created, this.bot.botInfo?.username),
+        ...(created.applyUrl
+          ? [`\n🔗 <b>Apply link:</b> ${escapeHtml(created.applyUrl)}`]
+          : []),
+        '',
+        `Would you like to post this job to ${CHANNEL_MENTION}?`,
+      ].join('\n');
+      await this.bot.telegram
+        .sendMessage(this.adminId, preview, {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [
+              callback(
+                '📣 Post full job to channel',
+                `job:publish:${created.id}`,
+              ),
+            ],
+            [
+              callback(
+                '📢 Tease on channel (Check bot)',
+                `job:tease:${created.id}`,
+              ),
+            ],
+            [callback('⏭️ Keep in bot only', `job:ch_keep:${created.id}`)],
+          ]),
+        })
+        .catch((error) => {
+          this.logger.warn(
+            `Could not notify admin of API job #${created.id}: ${errorMessage(error)}`,
+          );
+        });
+    }
+
+    await this.alerts
+      .notifyNewJob({ ...created, channelMessageId: null })
+      .catch((error) => {
+        this.logger.warn(
+          `Could not send alerts for API job #${created.id}: ${errorMessage(error)}`,
+        );
+      });
+
+    return this.serializeJob(created);
+  }
+
+  async closeJobApi(
+    id: number,
+    channelAction: 'keep' | 'edit' | 'delete' = 'keep',
+  ) {
+    const job = await this.database.job.findUnique({ where: { id } });
+    if (!job) throw new NotFoundException(`Job #${id} not found`);
+
+    let nextChannelMessageId = job.channelMessageId;
+    if (job.channelMessageId) {
+      if (channelAction === 'edit') {
+        await this.bot.telegram
+          .editMessageText(
+            this.channelId,
+            job.channelMessageId,
+            undefined,
+            formatChannelJobClosed(job, this.bot.botInfo?.username),
+            { ...HTML, reply_markup: undefined },
+          )
+          .catch((error) => {
+            this.logger.warn(
+              `API close could not edit channel post for job #${id}: ${errorMessage(error)}`,
+            );
+          });
+      } else if (channelAction === 'delete') {
+        await this.bot.telegram
+          .deleteMessage(this.channelId, job.channelMessageId)
+          .then(() => {
+            nextChannelMessageId = null;
+          })
+          .catch((error) => {
+            this.logger.warn(
+              `API close could not delete channel post for job #${id}: ${errorMessage(error)}`,
+            );
+          });
+      } else {
+        await this.bot.telegram
+          .editMessageReplyMarkup(
+            this.channelId,
+            job.channelMessageId,
+            undefined,
+            undefined,
+          )
+          .catch(() => undefined);
+      }
+    }
+
+    const updated = await this.database.job.update({
+      where: { id },
+      data: {
+        status: 'closed',
+        channelMessageId: nextChannelMessageId,
+      },
+    });
+    this.logger.log(
+      `[Audit] action=api.job.close target=${id} channelAction=${channelAction}`,
+    );
+    return this.serializeJob(updated);
+  }
+
+  async deleteJobApi(id: number) {
+    const job = await this.database.job.findUnique({ where: { id } });
+    if (!job) throw new NotFoundException(`Job #${id} not found`);
+
+    if (job.channelMessageId) {
+      await this.bot.telegram
+        .deleteMessage(this.channelId, job.channelMessageId)
+        .catch((error) => {
+          this.logger.warn(
+            `API delete could not remove channel post for job #${id}: ${errorMessage(error)}`,
+          );
+        });
+    }
+    await this.database.job.delete({ where: { id } });
+    this.logger.log(`[Audit] action=api.job.delete target=${id}`);
+    return { deleted: true, id };
   }
 }

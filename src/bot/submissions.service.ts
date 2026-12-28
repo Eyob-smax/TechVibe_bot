@@ -6,10 +6,10 @@ import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { AlertsService } from './alerts.service.js';
 import type { InterviewQuestionInput } from './utils/interview-question.js';
-import { communityBotButton, mainKeyboard } from './utils/menu-buttons.js';
-import { escapeHtml } from './utils/post-text.js';
+import { mainKeyboard } from './utils/menu-buttons.js';
+import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 import type { ResourceInput } from './utils/resources-format.js';
-import { formatChannelJobPost, JobInput } from './utils/jobs-format.js';
+import { JobInput } from './utils/jobs-format.js';
 import { contributorFrom } from './utils/stats-format.js';
 import {
   findJobSecret,
@@ -39,7 +39,6 @@ const errorMessage = (error: unknown) =>
 export class SubmissionsService {
   private readonly logger = new Logger(SubmissionsService.name);
   private readonly adminId: number;
-  private readonly channelId: string;
   /** When each user last submitted. Only in memory, and only against flooding. */
   private readonly submitted = new Map<number, number[]>();
   /** Submissions currently being approved/rejected, guarding against double taps. */
@@ -53,7 +52,6 @@ export class SubmissionsService {
     private readonly alerts: AlertsService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
-    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
   }
 
   async submitResource(ctx: Context, data: ResourceInput) {
@@ -103,7 +101,7 @@ export class SubmissionsService {
       'job',
       data,
       (id, contributor) => formatJobReview(id, data, contributor),
-      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs and on the channel, and applications will be sent to both you and Eyob!',
+      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs (and Eyob can post it to the channel).',
     );
   }
 
@@ -295,6 +293,7 @@ export class SubmissionsService {
               details: job.details,
               compensation: job.compensation ?? null,
               deadline: job.deadline ?? null,
+              applyUrl: job.applyUrl ?? null,
               status: 'open',
               postedById: pending.submitterId ?? null,
             },
@@ -317,66 +316,71 @@ export class SubmissionsService {
         return;
       }
 
-      let channelMessageId: number | null = null;
-      if (result.createdJob) {
-        try {
-          const username = ctx.botInfo?.username;
-          const applyUrl = `https://t.me/${username}?start=apply-${result.createdJob.id}`;
-          const botBtn = communityBotButton(username);
-          const posted = await this.bot.telegram.sendMessage(
-            this.channelId,
-            formatChannelJobPost(result.createdJob, username),
-            {
-              ...HTML,
-              ...Markup.inlineKeyboard([
-                [Markup.button.url('📄 Apply Now', applyUrl)],
-                ...(botBtn ? [[botBtn]] : []),
-              ]),
-            },
-          );
-          channelMessageId = posted.message_id;
-          await this.database.job.update({
-            where: { id: result.createdJob.id },
-            data: { channelMessageId: posted.message_id },
-          });
-        } catch (error) {
-          this.logger.warn(
-            `Approved job #${result.createdJob.id} but failed to post to channel: ${errorMessage(error)}`,
-          );
-        }
-      }
-
       this.logger.log(
         `[Audit] action=sub.approve target=${id} label=${result.label} createdId=${result.createdId}`,
       );
-      await ctx.answerCbQuery('Approved and published!');
-      await ctx.editMessageText(
-        `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
-        { ...HTML, reply_markup: undefined },
+      await ctx.answerCbQuery(
+        result.createdJob
+          ? 'Approved! Choose whether to post to the channel.'
+          : 'Approved and published!',
       );
+      if (result.createdJob) {
+        const createdJob = result.createdJob;
+        await ctx.editMessageText(
+          `✅ <b>Approved</b> (Job #${createdJob.id})\n\n${escapeHtml(result.summary)}${createdJob.applyUrl ? `\n🔗 ${escapeHtml(createdJob.applyUrl)}` : ''}\n\nWould you like to post this job to ${CHANNEL_MENTION}?`,
+          {
+            ...HTML,
+            ...Markup.inlineKeyboard([
+              [
+                Markup.button.callback(
+                  '📣 Post full job to channel',
+                  `job:publish:${createdJob.id}`,
+                ),
+              ],
+              [
+                Markup.button.callback(
+                  '📢 Tease on channel (Check bot)',
+                  `job:tease:${createdJob.id}`,
+                ),
+              ],
+              [
+                Markup.button.callback(
+                  '⏭️ Keep in bot only',
+                  `job:ch_keep:${createdJob.id}`,
+                ),
+              ],
+            ]),
+          },
+        );
+      } else {
+        await ctx.editMessageText(
+          `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
+          { ...HTML, reply_markup: undefined },
+        );
+      }
 
       if (result.createdResource) {
         await this.alerts.notifyNewResource(result.createdResource);
       } else if (result.createdJob) {
-        const posterId = result.createdJob.postedById
-          ? Number(result.createdJob.postedById)
+        const createdJob = result.createdJob;
+        const posterId = createdJob.postedById
+          ? Number(createdJob.postedById)
           : null;
         if (posterId && posterId !== this.adminId) {
+          const posterMsg = createdJob.applyUrl
+            ? `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nApplicants will be directed to your external application link:\n${escapeHtml(createdJob.applyUrl)}\n\nUse /closejob ${createdJob.id} when the position is filled.`
+            : `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${createdJob.id} or /closejob ${createdJob.id} anytime.`;
           await this.bot.telegram
-            .sendMessage(
-              posterId,
-              `✅ Your job post <b>${escapeHtml(result.createdJob.title)}</b> (Job #${result.createdJob.id}) has been approved and is now live!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${result.createdJob.id} or /closejob ${result.createdJob.id} anytime.`,
-              HTML,
-            )
+            .sendMessage(posterId, posterMsg, HTML)
             .catch((error) => {
               this.logger.warn(
-                `Could not notify job poster for job #${result.createdJob.id}: ${errorMessage(error)}`,
+                `Could not notify job poster for job #${createdJob.id}: ${errorMessage(error)}`,
               );
             });
         }
         await this.alerts.notifyNewJob({
-          ...result.createdJob,
-          channelMessageId,
+          ...createdJob,
+          channelMessageId: null,
         });
       }
     } catch (error) {

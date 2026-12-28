@@ -8,6 +8,7 @@ import {
   formatJobCard,
   formatPositionFilled,
   parseJobInput,
+  validateApplyUrl,
   validateCvDocument,
 } from '../src/bot/utils/jobs-format.js';
 
@@ -42,6 +43,78 @@ describe('jobs format and validation', () => {
     expect(parseJobInput(' | Remote | Details').ok).toBe(false);
     expect(parseJobInput('Title |  | Details').ok).toBe(false);
     expect(parseJobInput('Title | Remote | ').ok).toBe(false);
+  });
+
+  it('validates optional external apply URLs', () => {
+    expect(validateApplyUrl(undefined)).toEqual({ ok: true, url: undefined });
+    expect(validateApplyUrl('   ')).toEqual({ ok: true, url: undefined });
+    expect(validateApplyUrl('https://jobs.example.com/role')).toEqual({
+      ok: true,
+      url: 'https://jobs.example.com/role',
+    });
+    expect(validateApplyUrl('http://jobs.example.com/role')).toEqual({
+      ok: true,
+      url: 'http://jobs.example.com/role',
+    });
+    expect(validateApplyUrl('javascript:alert(1)').ok).toBe(false);
+    expect(validateApplyUrl('ftp://example.com/apply').ok).toBe(false);
+    expect(validateApplyUrl('not-a-url').ok).toBe(false);
+    expect(validateApplyUrl(`https://example.com/${'a'.repeat(500)}`).ok).toBe(
+      false,
+    );
+  });
+
+  it('parses shorthand and full job input with external apply URL', () => {
+    expect(
+      parseJobInput(
+        'Frontend Dev | Remote | React apps | https://jobs.example.com/fe',
+      ),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'React apps',
+        compensation: undefined,
+        deadline: undefined,
+        applyUrl: 'https://jobs.example.com/fe',
+      },
+    });
+    expect(
+      parseJobInput(
+        'Frontend Dev | Remote | React apps | Paid | https://jobs.example.com/fe',
+      ),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'React apps',
+        compensation: 'Paid',
+        deadline: undefined,
+        applyUrl: 'https://jobs.example.com/fe',
+      },
+    });
+    expect(
+      parseJobInput(
+        'Frontend Dev | Remote | React apps | Paid | Jan 30 | https://jobs.example.com/fe',
+      ),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'React apps',
+        compensation: 'Paid',
+        deadline: 'Jan 30',
+        applyUrl: 'https://jobs.example.com/fe',
+      },
+    });
+    expect(
+      parseJobInput(
+        'Frontend Dev | Remote | React apps | Paid | Jan 30 | javascript:alert(1)',
+      ).ok,
+    ).toBe(false);
   });
 
   it('validates CV documents (PDF/Word up to 10 MB)', () => {
@@ -208,5 +281,21 @@ describe('jobs format and validation', () => {
     );
     expect(html).toContain('Your job: Job #7 · 3 applicants (/applicants 7)');
     expect(html).not.toContain('Admin: Job #7');
+  });
+
+  it('notes external application link on job card when applyUrl is set', () => {
+    const html = formatJobCard(
+      {
+        id: 8,
+        title: 'Rust Engineer',
+        location: 'Remote',
+        details: 'Systems APIs',
+        applyUrl: 'https://jobs.example.com/rust',
+        status: 'open',
+      },
+      { isAdmin: false },
+    );
+    expect(html).toContain('External application:');
+    expect(html).toContain("apply on the employer's site");
   });
 });
