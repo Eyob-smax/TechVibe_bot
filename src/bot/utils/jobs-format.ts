@@ -1,5 +1,16 @@
+import { Markup } from 'telegraf';
+import type { Screen } from '../portfolio/screens.js';
+import { CHANNEL_URL, communityBotTag } from './menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
-import { communityBotTag } from './menu-buttons.js';
+
+export type JobKind = 'hiring' | 'external';
+export const JOBS_PAGE_SIZE = 8;
+
+export const jobKindOf = (job: { applyUrl?: string | null }): JobKind =>
+  job.applyUrl ? 'external' : 'hiring';
+
+export const isExternalJob = (job: { applyUrl?: string | null }): boolean =>
+  jobKindOf(job) === 'external';
 
 export const MAX_CV_BYTES = 10 * 1024 * 1024;
 export const MAX_NOTE_LENGTH = 500;
@@ -98,8 +109,10 @@ export function parseJobInput(
   let compensationRaw: string | undefined;
   let deadlineRaw: string | undefined;
   let applyUrlRaw: string | undefined;
-  if (parts.length === 4 && /^https?:\/\//i.test(parts[3])) {
+  if (parts.length >= 4 && /^https?:\/\//i.test(parts[3])) {
     applyUrlRaw = parts[3];
+    compensationRaw = parts[4];
+    deadlineRaw = parts[5];
   } else if (parts.length === 5 && /^https?:\/\//i.test(parts[4])) {
     compensationRaw = parts[3];
     applyUrlRaw = parts[4];
@@ -200,12 +213,32 @@ export function validateCvDocument(doc?: {
   return { ok: true, fileId: doc.file_id, fileName };
 }
 
+export function jobShareUrl(job: JobRecord, botUsername?: string): string {
+  const targetUrl = botUsername
+    ? `https://t.me/${botUsername}?start=apply-${job.id}`
+    : job.channelMessageId
+      ? `${CHANNEL_URL}/${job.channelMessageId}`
+      : CHANNEL_URL;
+  const icon = isExternalJob(job) ? '🔗' : '💼';
+  const pay = job.compensation ? ` · ${job.compensation}` : '';
+  const text = `${icon} ${job.title} (${job.location})${pay} — via ${CHANNEL_MENTION}`;
+  return `https://t.me/share/url?url=${encodeURIComponent(targetUrl)}&text=${encodeURIComponent(text)}`;
+}
+
 export function formatChannelJobPost(
   job: JobRecord,
   botUsername?: string,
 ): string {
+  const external = isExternalJob(job);
   return [
-    `💼 <b>Hiring: ${escapeHtml(job.title)}</b>`,
+    external
+      ? `🔗 <b>Job Opportunity: ${escapeHtml(job.title)}</b>`
+      : `💼 <b>Hiring: ${escapeHtml(job.title)}</b>`,
+    ...(external
+      ? [
+          '<i>External application — tap Apply Now to get the link on the bot.</i>',
+        ]
+      : []),
     '',
     `📍 <b>Location:</b> ${escapeHtml(job.location)}`,
     ...(job.compensation
@@ -227,17 +260,22 @@ export function formatChannelJobTeaser(
   job: JobRecord,
   botUsername?: string,
 ): string {
+  const external = isExternalJob(job);
   const meta = [
     `📍 ${escapeHtml(job.location)}`,
     ...(job.compensation ? [`💰 ${escapeHtml(job.compensation)}`] : []),
   ].join(' · ');
   return [
-    '💼 <b>New Job on the Bot — Go Check It Out!</b>',
+    external
+      ? '🔗 <b>New Job Link on the Bot — Go Check It Out!</b>'
+      : '💼 <b>New Job on the Bot — Go Check It Out!</b>',
     '',
     `<b>${escapeHtml(job.title)}</b>`,
     meta,
     '',
-    'A new job opening is live on the bot. Tap below to view the full details and apply with your CV!',
+    external
+      ? 'A new external job opportunity was shared on the bot. Tap below to view full details and get the application link!'
+      : 'A new job opening is live on the bot. Tap below to view the full details and apply with your CV!',
     '',
     communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
@@ -302,11 +340,14 @@ export function formatJobCard(
     userApplication?: { status: string; adminComment: string | null } | null;
   },
 ): string {
+  const external = isExternalJob(job);
   const lines = [
-    `💼 <b>${escapeHtml(job.title)}</b>`,
+    `${external ? '🔗' : '💼'} <b>${escapeHtml(job.title)}</b>`,
     job.status === 'closed'
       ? '<i>(Closed — no longer accepting applications)</i>'
-      : '',
+      : external
+        ? '<i>Shared job link — application handled externally</i>'
+        : '<i>Direct hiring — apply with your CV in this bot</i>',
     '',
     `📍 <b>Location:</b> ${escapeHtml(job.location)}`,
     ...(job.compensation
@@ -329,12 +370,16 @@ export function formatJobCard(
   if (opts.isAdmin) {
     lines.push(
       '',
-      `<i>Admin: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
+      external
+        ? `<i>Admin: Job #${job.id} · External link (/closejob ${job.id})</i>`
+        : `<i>Admin: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
     );
   } else if (opts.isPoster) {
     lines.push(
       '',
-      `<i>Your job: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
+      external
+        ? `<i>Your shared job: Job #${job.id} · External link (/closejob ${job.id})</i>`
+        : `<i>Your job: Job #${job.id} · ${opts.applicantCount ?? 0} applicants (/applicants ${job.id})</i>`,
     );
   }
   if (opts.userApplication) {
@@ -347,6 +392,124 @@ export function formatJobCard(
     );
   }
   return lines.join('\n');
+}
+
+const { callback, url } = Markup.button;
+
+export function jobsHomeScreen(
+  counts: { hiring: number; external: number },
+  isAdmin: boolean,
+): Screen {
+  const total = counts.hiring + counts.external;
+  return {
+    text: [
+      '💼 <b>Jobs Board</b>',
+      '',
+      'Jobs are split into two sections:',
+      `• <b>Hiring Here (CV in Bot)</b> — ${counts.hiring} open (apply directly with your PDF/Word CV)`,
+      `• <b>Shared Job Links (External)</b> — ${counts.external} open (apply off-bot via the employer link)`,
+      ...(total === 0
+        ? ['', 'No open positions right now — check back soon!']
+        : []),
+      ...(isAdmin
+        ? ['', '<i>Admin: /postjob · /applicants · /closejob &lt;id&gt;</i>']
+        : []),
+    ].join('\n'),
+    buttons: [
+      [
+        callback(
+          `💼 Hiring Here — Apply with CV (${counts.hiring})`,
+          'job:list:hiring:0',
+        ),
+      ],
+      [
+        callback(
+          `🔗 Shared Job Links — External (${counts.external})`,
+          'job:list:external:0',
+        ),
+      ],
+      [
+        callback(
+          isAdmin ? '➕ Post Hiring Job (CVs)' : '💼 Submit Hiring Job (CVs)',
+          'job:submit:hiring',
+        ),
+      ],
+      [callback('🔗 Share a Job Link (External)', 'job:submit:external')],
+      [
+        callback('🔖 My Saved', 'bm:list'),
+        url('📢 Open the channel', CHANNEL_URL),
+      ],
+    ],
+  };
+}
+
+export function jobsListScreen(
+  kind: JobKind,
+  jobs: JobRecord[],
+  page: number,
+  isAdmin: boolean,
+): Screen {
+  const isExternal = kind === 'external';
+  const title = isExternal
+    ? '🔗 <b>Shared Job Links (External)</b>'
+    : '💼 <b>Hiring Here (CV in Bot)</b>';
+  const emptyText = isExternal
+    ? 'No external job links shared right now. Found a good role? Share it below!'
+    : 'No direct-hiring roles open right now. Check back soon!';
+  const submitLabel = isExternal
+    ? '🔗 Share a Job Link (External)'
+    : isAdmin
+      ? '➕ Post Hiring Job (CVs)'
+      : '💼 Submit Hiring Job (CVs)';
+
+  if (jobs.length === 0) {
+    return {
+      text: `${title}\n\n${emptyText}`,
+      buttons: [
+        [callback(submitLabel, `job:submit:${kind}`)],
+        [callback('⬅️ All job sections', 'job:home')],
+      ],
+    };
+  }
+
+  const totalPages = Math.ceil(jobs.length / JOBS_PAGE_SIZE);
+  const at = ((page % totalPages) + totalPages) % totalPages;
+  const slice = jobs.slice(at * JOBS_PAGE_SIZE, (at + 1) * JOBS_PAGE_SIZE);
+
+  const pager =
+    totalPages > 1
+      ? [
+          [
+            callback(
+              '◀️',
+              `job:list:${kind}:${(at + totalPages - 1) % totalPages}`,
+            ),
+            callback(`${at + 1} of ${totalPages}`, 'job:here'),
+            callback('▶️', `job:list:${kind}:${(at + 1) % totalPages}`),
+          ],
+        ]
+      : [];
+
+  return {
+    text: [
+      title,
+      '',
+      isExternal
+        ? 'Tap a role to view details and get the external application link:'
+        : 'Tap a role to view details and apply directly with your CV:',
+      ...(isAdmin && !isExternal
+        ? ['', '<i>Admin: /applicants &lt;id&gt; · /closejob &lt;id&gt;</i>']
+        : []),
+    ].join('\n'),
+    buttons: [
+      ...slice.map((job) => [
+        callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
+      ]),
+      ...pager,
+      [callback(submitLabel, `job:submit:${kind}`)],
+      [callback('⬅️ All job sections', 'job:home')],
+    ],
+  };
 }
 
 export function formatApplicationCaption(

@@ -45,6 +45,7 @@ export function formatResourceAlert(item: ResourceItem): Screen {
 export function formatJobAlert(
   job: JobRecord & { channelMessageId?: number | null },
 ): Screen {
+  const isExternal = Boolean(job.applyUrl);
   const meta = [
     `📍 ${escapeHtml(job.location)}`,
     ...(job.compensation ? [`💰 ${escapeHtml(job.compensation)}`] : []),
@@ -54,19 +55,26 @@ export function formatJobAlert(
     const channelLink = `${CHANNEL_URL}/${job.channelMessageId}`;
     return {
       text: [
-        `💼 <b>New Job Posted on ${CHANNEL_MENTION}</b>`,
+        isExternal
+          ? `🔗 <b>New Shared Job Link on ${CHANNEL_MENTION}</b>`
+          : `💼 <b>New Job Posted on ${CHANNEL_MENTION}</b>`,
         '',
         `<b>${escapeHtml(job.title)}</b>`,
         meta,
         '',
-        `Check the full post on ${CHANNEL_MENTION} and apply right from the channel or bot!`,
+        isExternal
+          ? `Check the post on ${CHANNEL_MENTION} or open the bot to get the application link!`
+          : `Check the full post on ${CHANNEL_MENTION} and apply right from the channel or bot!`,
         '',
         `<i>Built by ${CHANNEL_MENTION}</i>`,
       ].join('\n'),
       buttons: [
         [url(`📢 View Job on ${CHANNEL_MENTION}`, channelLink)],
         [
-          callback('📄 View & Apply in Bot', `job:view:${job.id}`),
+          callback(
+            isExternal ? '🔗 View & Get Link in Bot' : '📄 View & Apply in Bot',
+            `job:view:${job.id}`,
+          ),
           callback('🔕 Mute alerts', 'alert:mute'),
         ],
       ],
@@ -75,20 +83,27 @@ export function formatJobAlert(
 
   return {
     text: [
-      '💼 <b>New Job Available</b>',
+      isExternal
+        ? '🔗 <b>New Shared Job Link</b>'
+        : '💼 <b>New Job Available</b>',
       '',
       `<b>${escapeHtml(job.title)}</b>`,
       meta,
       '',
       escapeHtml(clamp(job.details, 240)),
       '',
-      `Tap below to view details &amp; apply, and check ${CHANNEL_MENTION} for more openings!`,
+      isExternal
+        ? `Tap below to view details &amp; get the external application link, and check ${CHANNEL_MENTION} for more openings!`
+        : `Tap below to view details &amp; apply, and check ${CHANNEL_MENTION} for more openings!`,
       '',
       `<i>Built by ${CHANNEL_MENTION}</i>`,
     ].join('\n'),
     buttons: [
       [
-        callback('📄 View & Apply in Bot', `job:view:${job.id}`),
+        callback(
+          isExternal ? '🔗 View & Get Link in Bot' : '📄 View & Apply in Bot',
+          `job:view:${job.id}`,
+        ),
         url(`📢 Check ${CHANNEL_MENTION}`, CHANNEL_URL),
       ],
       [callback('🔕 Mute alerts', 'alert:mute')],

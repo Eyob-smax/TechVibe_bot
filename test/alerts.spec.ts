@@ -84,4 +84,38 @@ describe('alerts format', () => {
       callback_data: 'alert:mute',
     });
   });
+
+  it('uses external link copy for shared external job alerts', () => {
+    const chScreen = formatJobAlert({
+      id: 9,
+      title: 'Backend Link',
+      location: 'Remote',
+      compensation: null,
+      details: 'External ATS role',
+      applyUrl: 'https://jobs.example.com/backend',
+      status: 'open',
+      channelMessageId: 500,
+    });
+    expect(chScreen.text).toContain('New Shared Job Link on @devwitheyob');
+    expect(chScreen.buttons[1][0]).toMatchObject({
+      text: '🔗 View & Get Link in Bot',
+      callback_data: 'job:view:9',
+    });
+
+    const botScreen = formatJobAlert({
+      id: 10,
+      title: 'Mobile Link',
+      location: 'Remote',
+      compensation: null,
+      details: 'External Flutter role',
+      applyUrl: 'https://jobs.example.com/mobile',
+      status: 'open',
+      channelMessageId: null,
+    });
+    expect(botScreen.text).toContain('New Shared Job Link');
+    expect(botScreen.buttons[0][0]).toMatchObject({
+      text: '🔗 View & Get Link in Bot',
+      callback_data: 'job:view:10',
+    });
+  });
 });

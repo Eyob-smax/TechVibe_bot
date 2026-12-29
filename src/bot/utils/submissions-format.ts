@@ -90,7 +90,7 @@ export function formatJobReview(
   contributor?: string,
 ): string {
   const lines = [
-    `📥 <b>Job submission #${id}</b>`,
+    `📥 <b>Job submission #${id}</b> (${data.applyUrl ? '🔗 External link' : '💼 Direct hiring — CV in bot'})`,
     '',
     ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
     `<b>Title:</b> ${escapeHtml(data.title)}`,

@@ -2564,6 +2564,192 @@ try {
         );
         assert.equal((await fetch(`${base}/jobs/${created.id}`)).status, 404);
       },
+    'separated job tracks (hiring CV vs shared external links), sharing, and lifecycle audit':
+      async () => {
+        const base = 'http://127.0.0.1:19500';
+        const auth = {
+          'content-type': 'application/json',
+          'x-admin-key': 'secret',
+        };
+
+        // 1. Whitespace-only title is rejected by POST /jobs (audit fix #8).
+        const emptyTitleRes = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: auth,
+          body: JSON.stringify({
+            title: '   ',
+            location: 'Remote',
+            details: 'Build things',
+          }),
+        });
+        assert.equal(emptyTitleRes.status, 400);
+
+        // 2. Non-admin (fresh user 12) taps Share a Job Link (External): missing link is rejected, valid link queues for approval.
+        message('Jobs', { from: 12 });
+        const [jobsHome] = await settle();
+        assert.match(jobsHome.text, /Hiring Here \(CV in Bot\)/);
+        assert.match(jobsHome.text, /Shared Job Links \(External\)/);
+        callback(12, 'job:submit:external', sent(jobsHome));
+        assert.match(
+          (await settle()).at(-1).text,
+          /Share a Job Link \(External Application\)/,
+        );
+        message('Staff SRE | Remote | Own Kubernetes infra', { from: 12 });
+        assert.match(
+          (await settle())[0].text,
+          /include a valid http:\/\/ or https:\/\/ application link/,
+        );
+        message(
+          'Staff SRE | Remote | Own Kubernetes infra | https://jobs.example.com/sre',
+          { from: 12 },
+        );
+        const subExtCalls = await settle();
+        const extReview = subExtCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.ok(extReview);
+        assert.match(extReview.text, /Job submission #/);
+        assert.match(extReview.text, /🔗 External link/);
+        assert.match(extReview.text, /https:\/\/jobs\.example\.com\/sre/);
+
+        // 3. Admin approves -> does NOT auto-post; confirms publish -> single Apply Now button & Job Opportunity header.
+        const approveExtBtn = extReview.reply_markup.inline_keyboard
+          .flat()
+          .find((b) => b.callback_data.startsWith('sub:approve:'));
+        callback(ADMIN, approveExtBtn.callback_data, sent(extReview));
+        const approveExtCalls = await settle();
+        assert.equal(
+          approveExtCalls.some(
+            (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+          ),
+          false,
+        );
+        const sreId = Number(
+          sql('SELECT id FROM "Job" WHERE title = \'Staff SRE\''),
+        );
+        const confirmExtEdit = approveExtCalls.find(
+          (c) => c.method === 'editMessageText' && c.chat_id === ADMIN,
+        );
+        callback(ADMIN, `job:publish:${sreId}`, sent(confirmExtEdit));
+        const pubExtCalls = await settle();
+        const chSre = pubExtCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chSre);
+        assert.match(chSre.text, /🔗 <b>Job Opportunity: Staff SRE<\/b>/);
+        assert.equal(chSre.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chSre.reply_markup.inline_keyboard[0][0].text,
+          '📄 Apply Now',
+        );
+
+        // 4. Jobs lists separate hiring vs external accurately.
+        callback(5, 'job:list:external:0', sent(jobsHome));
+        const extListEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(extListEdit.text, /Shared Job Links \(External\)/);
+        assert.ok(
+          extListEdit.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === `job:view:${sreId}`),
+        );
+        callback(5, 'job:list:hiring:0', sent(jobsHome));
+        const hireListEdit = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.match(hireListEdit.text, /Hiring Here \(CV in Bot\)/);
+        assert.equal(
+          hireListEdit.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === `job:view:${sreId}`),
+          false,
+        );
+
+        // 5. Subscriber card shows external Apply Now + Share button, and NO Send CV button.
+        message(`/start apply-${sreId}`, { from: 30 });
+        const [sreCard] = await settle();
+        const sreBtns = sreCard.reply_markup.inline_keyboard.flat();
+        assert.ok(
+          sreBtns.some((b) => b.url === 'https://jobs.example.com/sre'),
+        );
+        assert.ok(
+          sreBtns.some(
+            (b) =>
+              b.text === '📤 Share this job' &&
+              b.url?.startsWith('https://t.me/share/url?url='),
+          ),
+        );
+        assert.equal(
+          sreBtns.some((b) => b.callback_data === `job:apply:${sreId}`),
+          false,
+        );
+
+        // 6. Audit guards: job:apply on external job redirects to link (0 apps), /applicants explains external.
+        callback(30, `job:apply:${sreId}`, sent(sreCard));
+        const redirCalls = await settle();
+        assert.ok(
+          redirCalls.some((c) =>
+            c.reply_markup?.inline_keyboard
+              ?.flat()
+              .some((b) => b.url === 'https://jobs.example.com/sre'),
+          ),
+        );
+        assert.equal(
+          sql(`SELECT count(*) FROM "JobApplication" WHERE "jobId" = ${sreId}`),
+          '0',
+        );
+        message(`/applicants ${sreId}`, { from: ADMIN });
+        assert.match((await settle())[0].text, /external application link/);
+
+        // 7. HTTP API ?kind=hiring / ?kind=external filters strictly by track.
+        const hiringApi = await (
+          await fetch(`${base}/jobs?kind=hiring`)
+        ).json();
+        const externalApi = await (
+          await fetch(`${base}/jobs?kind=external`)
+        ).json();
+        assert.ok(hiringApi.every((j) => j.kind === 'hiring'));
+        assert.ok(externalApi.every((j) => j.kind === 'external'));
+        assert.ok(externalApi.some((j) => j.id === sreId));
+        assert.equal(
+          hiringApi.some((j) => j.id === sreId),
+          false,
+        );
+
+        // 8. Direct hiring mode rejects external URLs and guides user to Share a Job Link.
+        callback(5, 'job:submit:hiring', sent(jobsHome));
+        assert.match((await settle()).at(-1).text, /Post a Direct Hiring Job/);
+        message('Backend Go | Remote | APIs | https://jobs.example.com/go', {
+          from: 5,
+        });
+        assert.match(
+          (await settle())[0].text,
+          /Use "🔗 Share a Job Link \(External\)"/,
+        );
+
+        // 9. Closing external job edits channel post to [CLOSED] and removes it from open external list.
+        message(`/closejob ${sreId} edit`, { from: ADMIN });
+        const closeSreCalls = await settle();
+        assert.ok(
+          closeSreCalls.some(
+            (c) =>
+              c.method === 'editMessageText' &&
+              c.chat_id === '@devwitheyob' &&
+              /\[CLOSED\]/.test(c.text),
+          ),
+        );
+        callback(5, 'job:list:external:0', sent(jobsHome));
+        const extAfterClose = (await settle()).find(
+          (c) => c.method === 'editMessageText',
+        );
+        assert.equal(
+          extAfterClose.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === `job:view:${sreId}`),
+          false,
+        );
+      },
     'it stops cleanly': async () => {
       bot.kill('SIGTERM');
       await within(bot.exited, 'shutdown');

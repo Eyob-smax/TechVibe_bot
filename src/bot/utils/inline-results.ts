@@ -128,7 +128,9 @@ export function jobInlineResult(
   return {
     type: 'article',
     id: safeId('job', String(job.id)),
-    title: `💼 Hiring: ${job.title}`,
+    title: job.applyUrl
+      ? `🔗 Job Link: ${job.title}`
+      : `💼 Hiring: ${job.title}`,
     description: clamp(
       `${job.location}${job.compensation ? ` · ${job.compensation}` : ''}`,
       MAX_DESCRIPTION_LENGTH,
@@ -259,6 +261,7 @@ export function matchJobs(
         job.location,
         job.details,
         job.compensation ?? '',
+        job.applyUrl ? 'external link' : 'hiring cv',
       ]
         .join(' ')
         .toLowerCase();

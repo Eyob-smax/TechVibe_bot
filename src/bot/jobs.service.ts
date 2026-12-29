@@ -26,7 +26,13 @@ import {
   formatChannelJobTeaser,
   formatJobCard,
   formatPositionFilled,
+  isExternalJob,
   JobInput,
+  JobKind,
+  jobKindOf,
+  jobShareUrl,
+  jobsHomeScreen,
+  jobsListScreen,
   MAX_COMMENT_LENGTH,
   MAX_NOTE_LENGTH,
   parseJobInput,
@@ -45,8 +51,11 @@ const HTML = {
 
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
-const POST_JOB_PROMPT =
-  'Send the job details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional) | apply_link (optional)\n\nExample (apply in bot with CV):\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30\n\nExample (external link):\nFrontend Dev | Remote | Build React apps | Paid | Jan 30 | https://example.com/apply';
+const HIRING_JOB_PROMPT =
+  '💼 <b>Post a Direct Hiring Job (Receive CVs in Bot)</b>\n\nSend the details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30';
+
+const EXTERNAL_JOB_PROMPT =
+  '🔗 <b>Share a Job Link (External Application)</b>\n\nSend the details with an http(s) application link:\n\ntitle | location | details | apply_link\n<i>or</i>\ntitle | location | details | compensation | deadline | apply_link\n\nExample:\nFrontend Dev | Remote | Build React apps | https://example.com/apply';
 
 const { callback, url } = Markup.button;
 
@@ -99,17 +108,30 @@ export class JobsService {
 
   async handlePostJobCommand(ctx: Context, args: string) {
     if (!args) {
-      this.expectations.set(ctx, { kind: 'post_job' });
-      const prompt = this.questions.isAdmin(ctx)
-        ? POST_JOB_PROMPT
-        : `${POST_JOB_PROMPT}\n\nSubmissions go to Eyob for approval before going live.`;
-      await ctx.reply(prompt, {
-        reply_markup: {
-          force_reply: true,
-          input_field_placeholder:
-            'title | location | details | pay | deadline',
+      const isAdmin = this.questions.isAdmin(ctx);
+      await ctx.reply(
+        [
+          '💼 <b>What kind of job would you like to post?</b>',
+          '',
+          '• <b>Hiring Here (CVs in Bot)</b> — candidates send their CV inside the bot for review.',
+          '• <b>Share a Job Link (External)</b> — applicants are sent to an external application URL.',
+        ].join('\n'),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [
+              callback(
+                isAdmin
+                  ? '💼 Post Hiring Job (CVs)'
+                  : '💼 Submit Hiring Job (CVs)',
+                'job:submit:hiring',
+              ),
+            ],
+            [callback('🔗 Share a Job Link (External)', 'job:submit:external')],
+            [callback('⬅️ Jobs Home', 'job:home')],
+          ]),
         },
-      });
+      );
       return;
     }
     const parsed = parseJobInput(args);
@@ -122,6 +144,24 @@ export class JobsService {
     } else {
       await this.submissions.submitJob(ctx, parsed.data);
     }
+  }
+
+  private async promptJobSubmission(ctx: Context, mode: JobKind) {
+    this.expectations.set(ctx, { kind: 'post_job', mode });
+    const base = mode === 'external' ? EXTERNAL_JOB_PROMPT : HIRING_JOB_PROMPT;
+    const prompt = this.questions.isAdmin(ctx)
+      ? base
+      : `${base}\n\nSubmissions go to Eyob for approval before going live.`;
+    await ctx.reply(prompt, {
+      ...HTML,
+      reply_markup: {
+        force_reply: true,
+        input_field_placeholder:
+          mode === 'external'
+            ? 'title | location | details | https://...'
+            : 'title | location | details | pay | deadline',
+      },
+    });
   }
 
   private canManageJob(
@@ -263,6 +303,14 @@ export class JobsService {
       return;
     }
 
+    if (job.applyUrl) {
+      await ctx.reply(
+        `🔗 Job #${job.id} (${escapeHtml(job.title)}) uses an external application link (${escapeHtml(job.applyUrl)}), so applications are handled outside the bot. Use /closejob ${job.id} when filled.`,
+        HTML,
+      );
+      return;
+    }
+
     const apps = await this.database.jobApplication.findMany({
       where: { jobId: job.id },
       orderBy: { createdAt: 'asc' },
@@ -339,6 +387,18 @@ export class JobsService {
       const parsed = parseJobInput(text);
       if (!parsed.ok) {
         await ctx.reply(parsed.error);
+        return true;
+      }
+      if (expected.mode === 'external' && !parsed.data.applyUrl) {
+        await ctx.reply(
+          'Please include a valid http:// or https:// application link for a shared job link.',
+        );
+        return true;
+      }
+      if (expected.mode === 'hiring' && parsed.data.applyUrl) {
+        await ctx.reply(
+          'That includes an external apply link. Use "🔗 Share a Job Link (External)" for off-bot applications, or remove the link to receive CVs in the bot.',
+        );
         return true;
       }
       if (this.questions.isAdmin(ctx)) {
@@ -430,9 +490,51 @@ export class JobsService {
   }
 
   private async handleJobButton(ctx: Context, data: string) {
+    if (data === 'job:here') {
+      await ctx.answerCbQuery();
+      return;
+    }
+
     if (data === 'job:submit') {
       await ctx.answerCbQuery();
       await this.handlePostJobCommand(ctx, '');
+      return;
+    }
+
+    if (data === 'job:submit:hiring' || data === 'job:submit:external') {
+      await ctx.answerCbQuery();
+      const mode: JobKind =
+        data === 'job:submit:external' ? 'external' : 'hiring';
+      await this.promptJobSubmission(ctx, mode);
+      return;
+    }
+
+    const listMatch = /^job:list:(hiring|external):(\d+)$/.exec(data);
+    if (listMatch) {
+      await ctx.answerCbQuery();
+      const kind = listMatch[1] as JobKind;
+      const page = Number(listMatch[2]) || 0;
+      const jobs = await this.database.job.findMany({
+        where: {
+          status: 'open',
+          applyUrl: kind === 'external' ? { not: null } : null,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      const screen = jobsListScreen(
+        kind,
+        jobs,
+        page,
+        this.questions.isAdmin(ctx),
+      );
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          ...Markup.inlineKeyboard(screen.buttons),
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
       return;
     }
 
@@ -902,8 +1004,11 @@ export class JobsService {
         `[Audit] action=job.publish target=${job.id} messageId=${posted.message_id}`,
       );
       await ctx.answerCbQuery('Posted to channel!');
+      const manageHint = isExternalJob(job)
+        ? `Manage: /closejob ${job.id}`
+        : `Manage: /applicants ${job.id} · /closejob ${job.id}`;
       await ctx.editMessageText(
-        `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
+        `✅ <b>Job #${job.id} posted!</b>\n\nDirect apply link:\n${escapeHtml(applyUrl)}\n\n${manageHint}`,
         { ...HTML, reply_markup: undefined },
       );
       if (wasDraft) {
@@ -989,8 +1094,11 @@ export class JobsService {
     });
     const applyUrl = `https://t.me/${ctx.botInfo.username}?start=apply-${job.id}`;
     await ctx.answerCbQuery('Saved!');
+    const manageHint = isExternalJob(job)
+      ? `Manage: /closejob ${job.id}`
+      : `Manage: /applicants ${job.id} · /closejob ${job.id}`;
     await ctx.editMessageText(
-      `✅ <b>Job #${job.id} saved (open in bot).</b>\n\nShare this apply link:\n${escapeHtml(applyUrl)}\n\nManage: /applicants ${job.id} · /closejob ${job.id}`,
+      `✅ <b>Job #${job.id} saved (open in bot).</b>\n\nShare this apply link:\n${escapeHtml(applyUrl)}\n\n${manageHint}`,
       { ...HTML, reply_markup: undefined },
     );
     await this.alerts.notifyNewJob({
@@ -1035,12 +1143,18 @@ export class JobsService {
       this.bookmarks.isSaved(userId, 'job', job.id),
     ]);
 
+    const kind = jobKindOf(job);
+    const username = ctx.botInfo?.username;
     const text = formatJobCard(job, {
       isAdmin,
       isPoster,
       applicantCount,
       userApplication,
     });
+    const shareBtn =
+      job.status === 'open'
+        ? [url('📤 Share this job', jobShareUrl(job, username))]
+        : [];
     const buttons = [
       ...(job.status === 'open' && job.applyUrl
         ? [[url('🔗 Apply Now', job.applyUrl)]]
@@ -1067,8 +1181,15 @@ export class JobsService {
           bookmarkButtonLabel('job', job.title, isSaved),
           `bm:toggle:job:${job.id}`,
         ),
+        ...shareBtn,
       ],
-      [callback('⬅️ All jobs', 'job:home')],
+      [
+        callback(
+          kind === 'external' ? '⬅️ Shared Job Links' : '⬅️ Hiring Jobs',
+          `job:list:${kind}:0`,
+        ),
+        callback('🏠 Jobs Home', 'job:home'),
+      ],
     ];
 
     if (edit) {
@@ -1148,6 +1269,18 @@ export class JobsService {
     if (!job || job.status !== 'open') {
       this.expectations.clear(ctx);
       await ctx.reply('Sorry, this job is no longer accepting applications.');
+      return;
+    }
+
+    if (job.applyUrl) {
+      this.expectations.clear(ctx);
+      await ctx.reply(
+        `🔗 Apply for <b>${escapeHtml(job.title)}</b> using the link below:`,
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([[url('🔗 Apply Now', job.applyUrl)]]),
+        },
+      );
       return;
     }
 
@@ -1481,53 +1614,13 @@ export class JobsService {
   }
 
   private async buildHomeScreen(isAdmin: boolean) {
-    const jobs = await this.database.job.findMany({
-      where: { status: 'open' },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    });
-    if (jobs.length === 0) {
-      return {
-        text: [
-          '💼 <b>Open Jobs</b>',
-          '',
-          'No open positions right now. Watch the channel for new openings!',
-          ...(isAdmin ? ['', '<i>Admin: /postjob to add an opening</i>'] : []),
-        ].join('\n'),
-        buttons: [
-          [
-            callback(
-              isAdmin ? '➕ Post a job' : '➕ Submit a job',
-              'job:submit',
-            ),
-          ],
-          [
-            callback('🔖 My Saved', 'bm:list'),
-            url('📢 Open the channel', CHANNEL_URL),
-          ],
-        ],
-      };
-    }
-    return {
-      text: [
-        '💼 <b>Open Jobs</b>',
-        '',
-        'Tap a role to view details and apply with your CV:',
-        ...(isAdmin
-          ? ['', '<i>Admin: /postjob · /applicants · /closejob &lt;id&gt;</i>']
-          : []),
-      ].join('\n'),
-      buttons: [
-        ...jobs.map((job) => [
-          callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
-        ]),
-        [callback(isAdmin ? '➕ Post a job' : '➕ Submit a job', 'job:submit')],
-        [
-          callback('🔖 My Saved', 'bm:list'),
-          url('📢 Open the channel', CHANNEL_URL),
-        ],
-      ],
-    };
+    const [hiring, external] = await Promise.all([
+      this.database.job.count({ where: { status: 'open', applyUrl: null } }),
+      this.database.job.count({
+        where: { status: 'open', applyUrl: { not: null } },
+      }),
+    ]);
+    return jobsHomeScreen({ hiring, external }, isAdmin);
   }
 
   private serializeJob(job: {
@@ -1545,6 +1638,7 @@ export class JobsService {
     const username = this.bot.botInfo?.username;
     return {
       id: job.id,
+      kind: jobKindOf(job),
       title: job.title,
       location: job.location,
       compensation: job.compensation,
@@ -1563,10 +1657,21 @@ export class JobsService {
     };
   }
 
-  async listJobsApi(status: 'open' | 'closed' = 'open', limit = 20) {
+  async listJobsApi(
+    status: 'open' | 'closed' = 'open',
+    limit = 20,
+    kind?: JobKind,
+  ) {
     const take = Math.max(1, Math.min(50, Math.trunc(limit) || 20));
     const jobs = await this.database.job.findMany({
-      where: { status },
+      where: {
+        status,
+        ...(kind === 'external'
+          ? { applyUrl: { not: null } }
+          : kind === 'hiring'
+            ? { applyUrl: null }
+            : {}),
+      },
       orderBy: { createdAt: 'desc' },
       take,
     });
@@ -1582,15 +1687,23 @@ export class JobsService {
   }
 
   async createJobApi(dto: CreateJobDto) {
+    const title = dto.title.trim();
+    const location = dto.location.trim();
+    const details = dto.details.trim();
+    if (!title || !location || !details) {
+      throw new BadRequestException(
+        'title, location, and details cannot be empty.',
+      );
+    }
     const checkedUrl = validateApplyUrl(dto.applyUrl);
     if (!checkedUrl.ok) {
       throw new BadRequestException(checkedUrl.error);
     }
     const secret = findSecret(
       [
-        dto.title,
-        dto.location,
-        dto.details,
+        title,
+        location,
+        details,
         dto.compensation ?? '',
         dto.deadline ?? '',
         checkedUrl.url ?? '',
@@ -1603,9 +1716,9 @@ export class JobsService {
     }
     const created = await this.database.job.create({
       data: {
-        title: dto.title.trim(),
-        location: dto.location.trim(),
-        details: dto.details.trim(),
+        title,
+        location,
+        details,
         compensation: dto.compensation?.trim() || null,
         deadline: dto.deadline?.trim() || null,
         applyUrl: checkedUrl.url ?? null,
