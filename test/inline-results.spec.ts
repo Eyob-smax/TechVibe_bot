@@ -87,6 +87,19 @@ describe('inline results helpers', () => {
       url: 'https://t.me/techvibe_zbot?start=apply-7',
     });
 
+    const extJob = jobInlineResult(
+      {
+        id: 8,
+        title: 'External Role',
+        location: 'Remote',
+        details: 'Apply off-bot',
+        applyUrl: 'https://jobs.example.com/ext',
+        status: 'open',
+      },
+      'techvibe_zbot',
+    );
+    expect(extJob.title).toBe('🔗 Job Link: External Role');
+
     const [rem] = matchProjects('RemConnect', 3);
     expect(rem).toBeDefined();
     const proj = projectInlineResult(rem, 'techvibe_zbot');
@@ -134,10 +147,14 @@ describe('inline results helpers', () => {
         title: 'Frontend Dev',
         location: 'Addis',
         details: 'React',
+        applyUrl: 'https://jobs.example.com/fe',
         status: 'open',
       },
     ];
     expect(matchJobs(jobs, 'jobs', 2)).toHaveLength(2);
     expect(matchJobs(jobs, 'nestjs', 2).map((j) => j.id)).toEqual([1]);
+    expect(matchJobs(jobs, 'external', 2).map((j) => j.id)).toEqual([2]);
+    expect(matchJobs(jobs, 'cv', 2).map((j) => j.id)).toEqual([1]);
+    expect(matchJobs(jobs, 'hiring', 2)).toHaveLength(2);
   });
 });

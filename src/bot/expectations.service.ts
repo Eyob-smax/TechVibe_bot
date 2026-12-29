@@ -10,7 +10,7 @@ export type Expected =
   | { kind: 'change'; draft: string }
   | { kind: 'resource' }
   | { kind: 'interview_question' }
-  | { kind: 'post_job' }
+  | { kind: 'post_job'; mode?: 'hiring' | 'external' }
   | { kind: 'apply_cv'; jobId: number }
   | { kind: 'apply_note'; jobId: number; cvFileId: string; cvFileName: string }
   | {

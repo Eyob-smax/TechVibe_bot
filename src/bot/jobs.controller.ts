@@ -22,10 +22,13 @@ export class JobsController {
   @Get()
   list(
     @Query('status') status?: string,
+    @Query('kind') kind?: string,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
   ) {
     const safeStatus = status === 'closed' ? 'closed' : 'open';
-    return this.jobs.listJobsApi(safeStatus, limit);
+    const safeKind =
+      kind === 'hiring' || kind === 'external' ? kind : undefined;
+    return this.jobs.listJobsApi(safeStatus, limit, safeKind);
   }
 
   @Get(':id')

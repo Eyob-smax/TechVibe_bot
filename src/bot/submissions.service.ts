@@ -337,6 +337,16 @@ export class SubmissionsService {
                   `job:publish:${createdJob.id}`,
                 ),
               ],
+              ...(createdJob.applyUrl
+                ? [
+                    [
+                      Markup.button.callback(
+                        '🔗 Post full job + link to channel',
+                        `job:publish_link:${createdJob.id}`,
+                      ),
+                    ],
+                  ]
+                : []),
               [
                 Markup.button.callback(
                   '📢 Tease on channel (Check bot)',

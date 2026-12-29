@@ -4,13 +4,26 @@ import {
   formatApplicationCaption,
   formatChannelJobClosed,
   formatChannelJobPost,
+  formatChannelJobPostWithLink,
   formatChannelJobTeaser,
+  formatChannelOpenJobsTeaser,
   formatJobCard,
   formatPositionFilled,
+  isExternalJob,
+  jobKindOf,
+  JOBS_PAGE_SIZE,
+  jobShareUrl,
+  jobsHomeScreen,
+  jobsListScreen,
   parseJobInput,
   validateApplyUrl,
   validateCvDocument,
 } from '../src/bot/utils/jobs-format.js';
+
+const cbData = (btn: object) =>
+  'callback_data' in btn
+    ? (btn as { callback_data: string }).callback_data
+    : undefined;
 
 describe('jobs format and validation', () => {
   it('parses job input with 3, 4, or 5 parts', () => {
@@ -297,5 +310,148 @@ describe('jobs format and validation', () => {
     );
     expect(html).toContain('External application:');
     expect(html).toContain("apply on the employer's site");
+  });
+
+  it('classifies hiring vs external jobs and supports slot-4 URL with pay/deadline', () => {
+    expect(jobKindOf({ applyUrl: null })).toBe('hiring');
+    expect(isExternalJob({ applyUrl: undefined })).toBe(false);
+    expect(jobKindOf({ applyUrl: 'https://example.com/apply' })).toBe(
+      'external',
+    );
+    expect(isExternalJob({ applyUrl: 'https://example.com/apply' })).toBe(true);
+
+    expect(
+      parseJobInput(
+        'Frontend Dev | Remote | React apps | https://jobs.example.com/fe | Paid | Jan 30',
+      ),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Frontend Dev',
+        location: 'Remote',
+        details: 'React apps',
+        compensation: 'Paid',
+        deadline: 'Jan 30',
+        applyUrl: 'https://jobs.example.com/fe',
+      },
+    });
+  });
+
+  it('formats distinct copy for external vs hiring channel posts, teasers, and cards', () => {
+    const extJob = {
+      id: 9,
+      title: 'Platform Engineer',
+      location: 'Remote',
+      compensation: '$3k',
+      details: 'Kubernetes & Go',
+      applyUrl: 'https://careers.example.com/platform',
+      status: 'open',
+    };
+    const chPost = formatChannelJobPost(extJob, 'techvibe_zbot');
+    expect(chPost).toContain('🔗 <b>Job Opportunity: Platform Engineer</b>');
+    expect(chPost).toContain('External application');
+
+    const chTeaser = formatChannelJobTeaser(extJob, 'techvibe_zbot');
+    expect(chTeaser).toContain('New Job Link on the Bot');
+    expect(chTeaser).not.toContain('apply with your CV');
+
+    const adminCard = formatJobCard(extJob, { isAdmin: true });
+    expect(adminCard).toContain(
+      'Shared job link — application handled externally',
+    );
+    expect(adminCard).toContain('Admin: Job #9 · External link (/closejob 9)');
+    expect(adminCard).not.toContain('/applicants');
+
+    const posterCard = formatJobCard(extJob, {
+      isAdmin: false,
+      isPoster: true,
+    });
+    expect(posterCard).toContain(
+      'Your shared job: Job #9 · External link (/closejob 9)',
+    );
+    expect(posterCard).not.toContain('/applicants');
+
+    const share = jobShareUrl(extJob, 'techvibe_zbot');
+    expect(share).toContain('https://t.me/share/url?url=');
+    expect(decodeURIComponent(share)).toContain(
+      'https://t.me/techvibe_zbot?start=apply-9',
+    );
+  });
+
+  it('renders separated jobs home screen and paginated list screens', () => {
+    const home = jobsHomeScreen({ hiring: 2, external: 3 }, false);
+    expect(home.text).toContain('Hiring Here (CV in Bot)');
+    expect(home.text).toContain('Shared Job Links (External)');
+    const flat = home.buttons.flat();
+    expect(flat.some((b) => cbData(b) === 'job:list:hiring:0')).toBe(true);
+    expect(flat.some((b) => cbData(b) === 'job:list:external:0')).toBe(true);
+    expect(flat.some((b) => cbData(b) === 'job:submit:hiring')).toBe(true);
+    expect(flat.some((b) => cbData(b) === 'job:submit:external')).toBe(true);
+
+    const many = Array.from({ length: JOBS_PAGE_SIZE + 2 }, (_, i) => ({
+      id: i + 1,
+      title: `Role ${i + 1}`,
+      location: 'Remote',
+      details: 'Details',
+      applyUrl: 'https://example.com/apply',
+      status: 'open',
+    }));
+    const list0 = jobsListScreen('external', many, 0, false);
+    expect(list0.text).toContain('Shared Job Links (External)');
+    const listBtns = list0.buttons.flat();
+    expect(listBtns.some((b) => cbData(b) === 'job:list:external:1')).toBe(
+      true,
+    );
+    expect(listBtns.some((b) => cbData(b) === 'job:submit:external')).toBe(
+      true,
+    );
+    expect(listBtns.some((b) => cbData(b) === 'job:home')).toBe(true);
+
+    const empty = jobsListScreen('hiring', [], 0, true);
+    expect(empty.text).toContain('No direct-hiring roles open');
+
+    const adminHome = jobsHomeScreen({ hiring: 1, external: 1 }, true);
+    expect(
+      adminHome.buttons.flat().some((b) => cbData(b) === 'job:tease_hub'),
+    ).toBe(true);
+    expect(home.buttons.flat().some((b) => cbData(b) === 'job:tease_hub')).toBe(
+      false,
+    );
+  });
+
+  it('formats full channel job post with external link and open jobs teaser with bot attribution', () => {
+    const ext = {
+      id: 11,
+      title: 'Data Engineer',
+      location: 'Remote',
+      compensation: '$2.5k',
+      details: 'Python & Airflow',
+      deadline: 'Feb 20',
+      applyUrl: 'https://jobs.example.com/data?ref=tv',
+      status: 'open',
+    };
+    const fullLink = formatChannelJobPostWithLink(ext, 'techvibe_zbot');
+    expect(fullLink).toContain(
+      '<a href="https://jobs.example.com/data?ref=tv">https://jobs.example.com/data?ref=tv</a>',
+    );
+    expect(fullLink).toContain('Shared from @techvibe_zbot');
+    expect(fullLink).toContain(
+      'Join my TechVibe community bot: @techvibe_zbot',
+    );
+
+    const hire = {
+      id: 12,
+      title: 'Node Dev',
+      location: 'Addis',
+      details: 'NestJS',
+      status: 'open',
+    };
+    const hub = formatChannelOpenJobsTeaser([hire, ext], 'techvibe_zbot');
+    expect(hub).toContain('2 Open Jobs on the Bot');
+    expect(hub).toContain('1 Hiring (CV in bot)');
+    expect(hub).toContain('1 Shared Job Links (External)');
+    expect(hub).toContain('Node Dev');
+    expect(hub).toContain('Data Engineer');
+    expect(hub).toContain('From @techvibe_zbot');
   });
 });
