@@ -467,7 +467,7 @@ export class ResourcesService {
       const deepLink = `https://t.me/${username}?start=res-${item.id}`;
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
-        formatChannelResourceTeaser(item, username),
+        formatChannelResourceTeaser(item),
         {
           ...HTML,
           ...Markup.inlineKeyboard([
@@ -511,7 +511,7 @@ export class ResourcesService {
       const deepLink = `https://t.me/${username}?start=resources`;
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
-        formatChannelResourcesHubTeaser(total, username),
+        formatChannelResourcesHubTeaser(total),
         {
           ...HTML,
           ...Markup.inlineKeyboard([

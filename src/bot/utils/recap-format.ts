@@ -1,7 +1,6 @@
 import { articleTitle } from '../../posts/article-search.js';
 import { findSecret } from './post-rules.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
-import { communityBotTag } from './menu-buttons.js';
 
 export const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 export const RECAP_SUNDAY_HOUR_EAT = 18;
@@ -194,8 +193,6 @@ export function formatWeeklyRecap(input: RecapInput, summary?: string): string {
     );
   }
 
-  sections.push(
-    `${communityBotTag(input.botUsername)}\n<b>${CHANNEL_MENTION}</b>\n#TechVibe #WeeklyRecap`,
-  );
+  sections.push(`<b>${CHANNEL_MENTION}</b>\n#TechVibe #WeeklyRecap`);
   return sections.join('\n\n');
 }

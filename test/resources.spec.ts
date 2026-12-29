@@ -111,30 +111,27 @@ describe('resources format', () => {
   });
 
   it('formats channel resource teaser without exposing raw URL', () => {
-    const html = formatChannelResourceTeaser(
-      {
-        id: 1,
-        category: 'books',
-        title: 'DDIA <2nd>',
-        url: 'https://dataintensive.net',
-        note: 'Distributed & reliable',
-      },
-      'techvibe_zbot',
-    );
+    const html = formatChannelResourceTeaser({
+      id: 1,
+      category: 'books',
+      title: 'DDIA <2nd>',
+      url: 'https://dataintensive.net',
+      note: 'Distributed & reliable',
+    });
     expect(html).toContain('New Resource on the Bot — Go Check It Out!');
     expect(html).toContain('DDIA &lt;2nd&gt;');
     expect(html).toContain('📚 Books');
     expect(html).toContain('Distributed &amp; reliable');
     expect(html).not.toContain('dataintensive.net');
-    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).not.toContain('Join my TechVibe community bot');
     expect(html).toContain('#TechVibe #resources');
   });
 
   it('formats resources hub teaser and single resource card', () => {
-    const hub = formatChannelResourcesHubTeaser(12, 'techvibe_zbot');
+    const hub = formatChannelResourcesHubTeaser(12);
     expect(hub).toContain('Curated Dev Resources on the Bot!');
     expect(hub).toContain('12 curated resources');
-    expect(hub).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(hub).not.toContain('Join my TechVibe community bot');
 
     const card = formatResourceCard({
       id: 1,

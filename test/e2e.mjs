@@ -527,8 +527,8 @@ try {
         (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
       );
       assert.equal(posted.length, 1);
-      assert.ok(posted[0].text.startsWith(draft.text));
-      assert.match(posted[0].text, /Join my TechVibe community bot: @tv_bot/);
+      assert.equal(posted[0].text, draft.text);
+      assert.doesNotMatch(posted[0].text, /Join my TechVibe community bot/);
       assert.equal(
         posted[0].reply_markup.inline_keyboard[0][0].url,
         'https://t.me/tv_bot',
@@ -994,8 +994,8 @@ try {
         (c) => c.chat_id === '@devwitheyob',
       );
       assert.equal(posted.length, 1);
-      assert.ok(posted[0].text.startsWith('A & B'));
-      assert.match(posted[0].text, /Join my TechVibe community bot: @tv_bot/);
+      assert.equal(posted[0].text, 'A & B');
+      assert.doesNotMatch(posted[0].text, /Join my TechVibe community bot/);
       assert.equal(
         posted[0].reply_markup.inline_keyboard[0][0].url,
         'https://t.me/tv_bot',
@@ -1459,7 +1459,7 @@ try {
           (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
         );
         assert.match(chPost.text, /Hiring: Backend Intern/);
-        assert.match(chPost.text, /Join my TechVibe community bot: @tv_bot/);
+        assert.doesNotMatch(chPost.text, /Join my TechVibe community bot/);
         assert.equal(chPost.reply_markup.inline_keyboard.length, 1);
         assert.equal(
           chPost.reply_markup.inline_keyboard[0][0].text,
@@ -2168,9 +2168,9 @@ try {
           (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
         );
         assert.equal(channelPosts.length, 1);
-        assert.match(
+        assert.doesNotMatch(
           channelPosts[0].text,
-          /Join my TechVibe community bot: @tv_bot/,
+          /Join my TechVibe community bot/,
         );
         assert.equal(
           channelPosts[0].reply_markup.inline_keyboard[0][0].url,
@@ -2311,7 +2311,12 @@ try {
         );
         assert.ok(chTease);
         assert.match(chTease.text, /New Job on the Bot — Go Check It Out!/);
+        assert.doesNotMatch(chTease.text, /Join my TechVibe community bot/);
         assert.equal(chTease.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chTease.reply_markup.inline_keyboard[0][0].text,
+          '📄 Check Job & Apply on Bot',
+        );
         assert.equal(
           chTease.reply_markup.inline_keyboard[0][0].url,
           `https://t.me/tv_bot?start=apply-${qaId}`,
@@ -2711,6 +2716,7 @@ try {
         assert.ok(chJobsHub);
         assert.match(chJobsHub.text, /Open Jobs? on the Bot/);
         assert.match(chJobsHub.text, /From @tv_bot/);
+        assert.doesNotMatch(chJobsHub.text, /Join my TechVibe community bot/);
         assert.equal(chJobsHub.reply_markup.inline_keyboard.length, 1);
         assert.equal(
           chJobsHub.reply_markup.inline_keyboard[0][0].url,
@@ -2746,6 +2752,7 @@ try {
         assert.ok(chData);
         assert.match(chData.text, /https:\/\/jobs\.example\.com\/data/);
         assert.match(chData.text, /Shared from @tv_bot/);
+        assert.doesNotMatch(chData.text, /Join my TechVibe community bot/);
         assert.equal(chData.reply_markup.inline_keyboard.length, 1);
         assert.equal(
           chData.reply_markup.inline_keyboard[0][0].text,
@@ -2754,6 +2761,28 @@ try {
         assert.equal(
           chData.reply_markup.inline_keyboard[0][0].url,
           'https://jobs.example.com/data',
+        );
+
+        // Admin teases the external API job on the channel -> button says Get Application Link.
+        callback(ADMIN, `job:tease:${dataJob.id}`, sent(dataDm));
+        const dataTeaseCalls = await settle();
+        const chDataTease = dataTeaseCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chDataTease);
+        assert.match(
+          chDataTease.text,
+          /New Job Link on the Bot — Go Check It Out!/,
+        );
+        assert.doesNotMatch(chDataTease.text, /Join my TechVibe community bot/);
+        assert.equal(chDataTease.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chDataTease.reply_markup.inline_keyboard[0][0].text,
+          '🔗 Get Application Link',
+        );
+        assert.equal(
+          chDataTease.reply_markup.inline_keyboard[0][0].url,
+          `https://t.me/tv_bot?start=apply-${dataJob.id}`,
         );
         assert.equal(
           (
