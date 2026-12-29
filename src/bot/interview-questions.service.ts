@@ -1,6 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Context, Markup } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
+import { CreateInterviewQuestionDto } from './dto/interview-questions.dto.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ReferralsService } from './referrals.service.js';
@@ -13,6 +19,7 @@ import {
   validateQuestion,
 } from './utils/interview-question.js';
 import { CHANNEL_URL } from './utils/menu-buttons.js';
+import { findSecret } from './utils/post-rules.js';
 import { escapeHtml } from './utils/post-text.js';
 
 const HTML = {
@@ -416,5 +423,69 @@ export class InterviewQuestionsService {
       `Still ${count}/${REQUIRED_INVITES} friends joined. Share your link and try again!`,
       { show_alert: true },
     );
+  }
+
+  async listQuestionsApi(limit = 20) {
+    const take = Math.max(1, Math.min(50, Math.trunc(limit) || 20));
+    return this.database.interviewQuestion.findMany({
+      orderBy: { createdAt: 'desc' },
+      take,
+      select: {
+        id: true,
+        question: true,
+        options: true,
+        correctOptionId: true,
+        explanation: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async createQuestionApi(dto: CreateInterviewQuestionDto) {
+    const checked = validateQuestion({
+      question: dto.question,
+      options: dto.options,
+      correctOptionId: dto.correctOptionId,
+      explanation: dto.explanation,
+    });
+    if (!checked.ok) {
+      throw new BadRequestException(checked.error);
+    }
+    const secret = findSecret(
+      [
+        checked.data.question,
+        ...checked.data.options,
+        checked.data.explanation ?? '',
+      ].join('\n'),
+    );
+    if (secret) {
+      throw new BadRequestException(
+        `This question seems to contain ${secret}.`,
+      );
+    }
+    const saved = await this.database.interviewQuestion.create({
+      data: checked.data,
+    });
+    const total = await this.database.interviewQuestion.count();
+    this.logger.log(`[Audit] action=api.question.create target=${saved.id}`);
+    return {
+      id: saved.id,
+      question: saved.question,
+      options: saved.options,
+      correctOptionId: saved.correctOptionId,
+      explanation: saved.explanation,
+      total,
+    };
+  }
+
+  async deleteQuestionApi(id: number) {
+    const { count } = await this.database.interviewQuestion.deleteMany({
+      where: { id },
+    });
+    if (count === 0) {
+      throw new NotFoundException(`Interview question #${id} not found`);
+    }
+    this.logger.log(`[Audit] action=api.question.delete target=${id}`);
+    return { deleted: true, id };
   }
 }

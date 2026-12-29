@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BotService } from './bot.service.js';
 import { BotController } from './bot.controller.js';
+import { InterviewQuestionsController } from './interview-questions.controller.js';
 import { JobsController } from './jobs.controller.js';
 import { JoinLinksService } from './join-links.service.js';
 import { DraftsService } from './drafts.service.js';
@@ -29,7 +30,7 @@ import { AiModule } from '../ai/ai.module.js';
 
 @Module({
   imports: [NewsModule, PostsModule, AiModule],
-  controllers: [BotController, JobsController],
+  controllers: [BotController, JobsController, InterviewQuestionsController],
   providers: [
     BotService,
     ExpectationsService,
