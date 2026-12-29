@@ -710,7 +710,7 @@ export class JobsService {
           this.channelId,
           job.channelMessageId,
           undefined,
-          formatChannelJobClosed(job, ctx.botInfo?.username),
+          formatChannelJobClosed(job),
           { ...HTML, reply_markup: undefined },
         );
       } catch (error) {
@@ -966,7 +966,7 @@ export class JobsService {
       ? `\n\n🔗 <b>External apply link (shown inside bot):</b> ${escapeHtml(created.applyUrl)}`
       : '';
     await ctx.reply(
-      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created, ctx.botInfo?.username)}${applyLinkNote}`,
+      `<b>Preview (Job #${created.id}):</b>\n\n${formatChannelJobPost(created)}${applyLinkNote}`,
       {
         ...HTML,
         ...Markup.inlineKeyboard([
@@ -1018,7 +1018,7 @@ export class JobsService {
 
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
-        formatChannelJobPost(job, username),
+        formatChannelJobPost(job),
         {
           ...HTML,
           ...Markup.inlineKeyboard([[url('📄 Apply Now', applyUrl)]]),
@@ -1177,14 +1177,16 @@ export class JobsService {
       const username = ctx.botInfo.username;
       const applyUrl = `https://t.me/${username}?start=apply-${job.id}`;
 
+      const buttonLabel = isExternalJob(job)
+        ? '🔗 Get Application Link'
+        : '📄 Check Job & Apply on Bot';
+
       const posted = await this.bot.telegram.sendMessage(
         this.channelId,
-        formatChannelJobTeaser(job, username),
+        formatChannelJobTeaser(job),
         {
           ...HTML,
-          ...Markup.inlineKeyboard([
-            [url('📄 Check Job & Apply on Bot', applyUrl)],
-          ]),
+          ...Markup.inlineKeyboard([[url(buttonLabel, applyUrl)]]),
         },
       );
       const channelMessageId = job.channelMessageId ?? posted.message_id;
@@ -1880,7 +1882,7 @@ export class JobsService {
       const preview = [
         `🆕 <b>New job added via API (Job #${created.id})</b>`,
         '',
-        formatChannelJobPost(created, this.bot.botInfo?.username),
+        formatChannelJobPost(created),
         ...(created.applyUrl
           ? [`\n🔗 <b>Apply link:</b> ${escapeHtml(created.applyUrl)}`]
           : []),
@@ -1949,7 +1951,7 @@ export class JobsService {
             this.channelId,
             job.channelMessageId,
             undefined,
-            formatChannelJobClosed(job, this.bot.botInfo?.username),
+            formatChannelJobClosed(job),
             { ...HTML, reply_markup: undefined },
           )
           .catch((error) => {

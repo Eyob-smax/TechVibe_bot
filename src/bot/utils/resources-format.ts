@@ -1,7 +1,6 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
 import { bookmarkButtonLabel, pairRows } from './bookmarks-format.js';
-import { communityBotTag } from './menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 
 export const RESOURCE_CATEGORIES = {
@@ -237,10 +236,7 @@ export function resourceCategoryScreen(
   };
 }
 
-export function formatChannelResourceTeaser(
-  item: ResourceItem,
-  botUsername?: string,
-): string {
+export function formatChannelResourceTeaser(item: ResourceItem): string {
   const categoryLabel =
     RESOURCE_CATEGORIES[item.category as ResourceCategory] ?? '📚 Resource';
   return [
@@ -252,16 +248,12 @@ export function formatChannelResourceTeaser(
     '',
     'Open it on the bot to get the link and save it to your reading list!',
     '',
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #resources',
   ].join('\n');
 }
 
-export function formatChannelResourcesHubTeaser(
-  total: number,
-  botUsername?: string,
-): string {
+export function formatChannelResourcesHubTeaser(total: number): string {
   const summary =
     total === 1 ? '1 curated resource' : `${total} curated resources`;
   return [
@@ -271,7 +263,6 @@ export function formatChannelResourcesHubTeaser(
     '',
     'Tap below to explore the full library and save your favorites!',
     '',
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #resources',
   ].join('\n');

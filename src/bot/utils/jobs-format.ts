@@ -1,6 +1,6 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
-import { CHANNEL_URL, communityBotTag } from './menu-buttons.js';
+import { CHANNEL_URL } from './menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 
 export type JobKind = 'hiring' | 'external';
@@ -225,10 +225,7 @@ export function jobShareUrl(job: JobRecord, botUsername?: string): string {
   return `https://t.me/share/url?url=${encodeURIComponent(targetUrl)}&text=${encodeURIComponent(text)}`;
 }
 
-export function formatChannelJobPost(
-  job: JobRecord,
-  botUsername?: string,
-): string {
+export function formatChannelJobPost(job: JobRecord): string {
   const external = isExternalJob(job);
   return [
     external
@@ -250,7 +247,6 @@ export function formatChannelJobPost(
     '',
     escapeHtml(job.details),
     '',
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs',
   ].join('\n');
@@ -281,7 +277,6 @@ export function formatChannelJobPostWithLink(
       : []),
     '',
     `🤖 <i>Shared from ${escapeHtml(botRef)}</i>`,
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs',
   ].join('\n');
@@ -315,16 +310,12 @@ export function formatChannelOpenJobsTeaser(
     ...overflow,
     '',
     `🤖 <i>From ${escapeHtml(botRef)} — tap below to view all open jobs and apply!</i>`,
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs',
   ].join('\n');
 }
 
-export function formatChannelJobTeaser(
-  job: JobRecord,
-  botUsername?: string,
-): string {
+export function formatChannelJobTeaser(job: JobRecord): string {
   const external = isExternalJob(job);
   const meta = [
     `📍 ${escapeHtml(job.location)}`,
@@ -342,16 +333,12 @@ export function formatChannelJobTeaser(
       ? 'A new external job opportunity was shared on the bot. Tap below to view full details and get the application link!'
       : 'A new job opening is live on the bot. Tap below to view the full details and apply with your CV!',
     '',
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs',
   ].join('\n');
 }
 
-export function formatChannelJobClosed(
-  job: JobRecord,
-  botUsername?: string,
-): string {
+export function formatChannelJobClosed(job: JobRecord): string {
   return [
     `🔒 <b>[CLOSED] ${escapeHtml(job.title)}</b>`,
     '<i>This position has been filled and is no longer accepting applications.</i>',
@@ -366,7 +353,6 @@ export function formatChannelJobClosed(
     '',
     escapeHtml(job.details),
     '',
-    communityBotTag(botUsername),
     `<b>${CHANNEL_MENTION}</b>`,
     '#TechVibe #jobs #closed',
   ].join('\n');

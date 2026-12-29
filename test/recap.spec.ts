@@ -130,7 +130,7 @@ describe('weekly recap format', () => {
     expect(html).toContain(
       '<a href="https://t.me/tv_bot?start=questions">3 new interview questions added — practice in the bot!</a>',
     );
-    expect(html).toContain('Join my TechVibe community bot: @tv_bot');
+    expect(html).not.toContain('Join my TechVibe community bot');
     expect(html).toContain('#TechVibe #WeeklyRecap');
   });
 

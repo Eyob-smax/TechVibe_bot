@@ -168,60 +168,51 @@ describe('jobs format and validation', () => {
   });
 
   it('formats channel job post with escaping and footer', () => {
-    const html = formatChannelJobPost(
-      {
-        id: 1,
-        title: 'Backend <Dev>',
-        location: 'Addis / Remote',
-        compensation: '$1000',
-        details: 'Node & Postgres',
-        deadline: 'Jan 30',
-        status: 'open',
-      },
-      'techvibe_zbot',
-    );
+    const html = formatChannelJobPost({
+      id: 1,
+      title: 'Backend <Dev>',
+      location: 'Addis / Remote',
+      compensation: '$1000',
+      details: 'Node & Postgres',
+      deadline: 'Jan 30',
+      status: 'open',
+    });
     expect(html).toContain('Hiring: Backend &lt;Dev&gt;');
     expect(html).toContain('Node &amp; Postgres');
-    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).not.toContain('Join my TechVibe community bot');
     expect(html).toContain('#TechVibe #jobs');
   });
 
-  it('formats channel job teaser post with escaping and bot CTA', () => {
-    const html = formatChannelJobTeaser(
-      {
-        id: 2,
-        title: 'Cloud & <SRE>',
-        location: 'Remote',
-        compensation: 'Paid',
-        details: 'Kubernetes',
-        deadline: null,
-        status: 'open',
-      },
-      'techvibe_zbot',
-    );
+  it('formats channel job teaser post with escaping and without bot CTA text', () => {
+    const html = formatChannelJobTeaser({
+      id: 2,
+      title: 'Cloud & <SRE>',
+      location: 'Remote',
+      compensation: 'Paid',
+      details: 'Kubernetes',
+      deadline: null,
+      status: 'open',
+    });
     expect(html).toContain('New Job on the Bot — Go Check It Out!');
     expect(html).toContain('Cloud &amp; &lt;SRE&gt;');
-    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).not.toContain('Join my TechVibe community bot');
     expect(html).toContain('#TechVibe #jobs');
   });
 
   it('formats closed channel job post with escaping and closed notice', () => {
-    const html = formatChannelJobClosed(
-      {
-        id: 3,
-        title: 'Backend <Dev>',
-        location: 'Remote',
-        compensation: 'Paid',
-        details: 'Node & Postgres',
-        deadline: 'Jan 30',
-        status: 'closed',
-      },
-      'techvibe_zbot',
-    );
+    const html = formatChannelJobClosed({
+      id: 3,
+      title: 'Backend <Dev>',
+      location: 'Remote',
+      compensation: 'Paid',
+      details: 'Node & Postgres',
+      deadline: 'Jan 30',
+      status: 'closed',
+    });
     expect(html).toContain('🔒 <b>[CLOSED] Backend &lt;Dev&gt;</b>');
     expect(html).toContain('This position has been filled');
     expect(html).toContain('Node &amp; Postgres');
-    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).not.toContain('Join my TechVibe community bot');
     expect(html).toContain('#TechVibe #jobs #closed');
   });
 
@@ -347,11 +338,11 @@ describe('jobs format and validation', () => {
       applyUrl: 'https://careers.example.com/platform',
       status: 'open',
     };
-    const chPost = formatChannelJobPost(extJob, 'techvibe_zbot');
+    const chPost = formatChannelJobPost(extJob);
     expect(chPost).toContain('🔗 <b>Job Opportunity: Platform Engineer</b>');
     expect(chPost).toContain('External application');
 
-    const chTeaser = formatChannelJobTeaser(extJob, 'techvibe_zbot');
+    const chTeaser = formatChannelJobTeaser(extJob);
     expect(chTeaser).toContain('New Job Link on the Bot');
     expect(chTeaser).not.toContain('apply with your CV');
 
@@ -435,9 +426,7 @@ describe('jobs format and validation', () => {
       '<a href="https://jobs.example.com/data?ref=tv">https://jobs.example.com/data?ref=tv</a>',
     );
     expect(fullLink).toContain('Shared from @techvibe_zbot');
-    expect(fullLink).toContain(
-      'Join my TechVibe community bot: @techvibe_zbot',
-    );
+    expect(fullLink).not.toContain('Join my TechVibe community bot');
 
     const hire = {
       id: 12,
@@ -453,5 +442,6 @@ describe('jobs format and validation', () => {
     expect(hub).toContain('Node Dev');
     expect(hub).toContain('Data Engineer');
     expect(hub).toContain('From @techvibe_zbot');
+    expect(hub).not.toContain('Join my TechVibe community bot');
   });
 });
