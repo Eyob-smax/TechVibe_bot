@@ -256,6 +256,71 @@ export function formatChannelJobPost(
   ].join('\n');
 }
 
+export function formatChannelJobPostWithLink(
+  job: JobRecord,
+  botUsername?: string,
+): string {
+  const botRef = botUsername ? `@${botUsername}` : 'the TechVibe bot';
+  return [
+    `🔗 <b>Job Opportunity: ${escapeHtml(job.title)}</b>`,
+    '',
+    `📍 <b>Location:</b> ${escapeHtml(job.location)}`,
+    ...(job.compensation
+      ? [`💰 <b>Compensation:</b> ${escapeHtml(job.compensation)}`]
+      : []),
+    ...(job.deadline
+      ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
+      : []),
+    '',
+    escapeHtml(job.details),
+    ...(job.applyUrl
+      ? [
+          '',
+          `🔗 <b>Apply link:</b> <a href="${escapeHtml(job.applyUrl)}">${escapeHtml(job.applyUrl)}</a>`,
+        ]
+      : []),
+    '',
+    `🤖 <i>Shared from ${escapeHtml(botRef)}</i>`,
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #jobs',
+  ].join('\n');
+}
+
+export function formatChannelOpenJobsTeaser(
+  jobs: JobRecord[],
+  botUsername?: string,
+): string {
+  const botRef = botUsername ? `@${botUsername}` : 'the TechVibe bot';
+  const hiringCount = jobs.filter((job) => !isExternalJob(job)).length;
+  const externalCount = jobs.length - hiringCount;
+  const lines = jobs.slice(0, 6).map((job) => {
+    const icon = isExternalJob(job) ? '🔗' : '💼';
+    return `${icon} <b>${escapeHtml(job.title)}</b> — ${escapeHtml(job.location)}`;
+  });
+  const overflow =
+    jobs.length > 6 ? [`<i>…and ${jobs.length - 6} more open roles</i>`] : [];
+  const breakdown = [
+    ...(hiringCount > 0 ? [`💼 ${hiringCount} Hiring (CV in bot)`] : []),
+    ...(externalCount > 0
+      ? [`🔗 ${externalCount} Shared Job Links (External)`]
+      : []),
+  ].join(' · ');
+
+  return [
+    `💼 <b>${jobs.length} Open ${jobs.length === 1 ? 'Job' : 'Jobs'} on the Bot — Go Check Them Out!</b>`,
+    ...(breakdown ? [breakdown] : []),
+    '',
+    ...lines,
+    ...overflow,
+    '',
+    `🤖 <i>From ${escapeHtml(botRef)} — tap below to view all open jobs and apply!</i>`,
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #jobs',
+  ].join('\n');
+}
+
 export function formatChannelJobTeaser(
   job: JobRecord,
   botUsername?: string,
@@ -435,6 +500,9 @@ export function jobsHomeScreen(
         ),
       ],
       [callback('🔗 Share a Job Link (External)', 'job:submit:external')],
+      ...(isAdmin
+        ? [[callback('📢 Tease open jobs on channel', 'job:tease_hub')]]
+        : []),
       [
         callback('🔖 My Saved', 'bm:list'),
         url('📢 Open the channel', CHANNEL_URL),

@@ -23,7 +23,9 @@ import {
   formatApplicationCaption,
   formatChannelJobClosed,
   formatChannelJobPost,
+  formatChannelJobPostWithLink,
   formatChannelJobTeaser,
+  formatChannelOpenJobsTeaser,
   formatJobCard,
   formatPositionFilled,
   isExternalJob,
@@ -76,6 +78,7 @@ export class JobsService {
   private readonly channelId: string;
   private readonly publishing = new Set<number>();
   private readonly deciding = new Set<number>();
+  private teasingHub = false;
 
   constructor(
     config: ConfigService,
@@ -495,6 +498,15 @@ export class JobsService {
       return;
     }
 
+    if (data === 'job:tease_hub') {
+      if (!this.questions.isAdmin(ctx)) {
+        await ctx.answerCbQuery();
+        return;
+      }
+      await this.teaseOpenJobsHubOnChannel(ctx);
+      return;
+    }
+
     if (data === 'job:submit') {
       await ctx.answerCbQuery();
       await this.handlePostJobCommand(ctx, '');
@@ -553,7 +565,7 @@ export class JobsService {
     }
 
     const match =
-      /^job:(view|apply|skipnote|publish|tease|keep|discard|close|ch_closed|ch_delete|ch_keep):(\d+)$/.exec(
+      /^job:(view|apply|skipnote|publish|publish_link|tease|keep|discard|close|ch_closed|ch_delete|ch_keep):(\d+)$/.exec(
         data,
       );
     if (!match) {
@@ -565,6 +577,7 @@ export class JobsService {
     const jobId = Number(match[2]);
     const adminOnly = [
       'publish',
+      'publish_link',
       'tease',
       'keep',
       'discard',
@@ -607,6 +620,11 @@ export class JobsService {
 
     if (action === 'publish') {
       await this.publishJob(ctx, jobId);
+      return;
+    }
+
+    if (action === 'publish_link') {
+      await this.publishJobWithLink(ctx, jobId);
       return;
     }
 
@@ -953,6 +971,16 @@ export class JobsService {
         ...HTML,
         ...Markup.inlineKeyboard([
           [callback('📣 Post to channel', `job:publish:${created.id}`)],
+          ...(created.applyUrl
+            ? [
+                [
+                  callback(
+                    '🔗 Post full job + link to channel',
+                    `job:publish_link:${created.id}`,
+                  ),
+                ],
+              ]
+            : []),
           [
             callback('💾 Save in bot only', `job:keep:${created.id}`),
             callback('🗑️ Discard', `job:discard:${created.id}`),
@@ -1023,6 +1051,113 @@ export class JobsService {
       await ctx.answerCbQuery('Failed to post to channel.');
     } finally {
       this.publishing.delete(jobId);
+    }
+  }
+
+  private async publishJobWithLink(ctx: Context, jobId: number) {
+    if (this.publishing.has(jobId)) {
+      await ctx.answerCbQuery('Already posting...');
+      return;
+    }
+    this.publishing.add(jobId);
+    try {
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (!job || job.status === 'closed') {
+        await ctx.answerCbQuery('This job is closed or unavailable.');
+        return;
+      }
+      if (job.channelMessageId) {
+        await ctx.answerCbQuery('This job is already posted on the channel.');
+        return;
+      }
+      if (!job.applyUrl) {
+        await ctx.answerCbQuery('This job has no external apply link.');
+        return;
+      }
+      const wasDraft = job.status === 'draft';
+      const username = ctx.botInfo.username;
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelJobPostWithLink(job, username),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([[url('🔗 Apply Now', job.applyUrl)]]),
+        },
+      );
+      await this.database.job.update({
+        where: { id: job.id },
+        data: { status: 'open', channelMessageId: posted.message_id },
+      });
+      this.logger.log(
+        `[Audit] action=job.publish_link target=${job.id} messageId=${posted.message_id}`,
+      );
+      await ctx.answerCbQuery('Posted to channel with apply link!');
+      await ctx.editMessageText(
+        `✅ <b>Job #${job.id} posted with full apply link!</b>\n\nChannel post: ${CHANNEL_URL}/${posted.message_id}\nManage: /closejob ${job.id}`,
+        { ...HTML, reply_markup: undefined },
+      );
+      if (wasDraft) {
+        await this.alerts.notifyNewJob({
+          ...job,
+          status: 'open',
+          channelMessageId: posted.message_id,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Could not post job #${jobId} with link: ${errorMessage(error)}`,
+      );
+      await ctx.answerCbQuery('Failed to post to channel.');
+    } finally {
+      this.publishing.delete(jobId);
+    }
+  }
+
+  private async teaseOpenJobsHubOnChannel(ctx: Context) {
+    if (this.teasingHub) {
+      await ctx.answerCbQuery('Already posting...');
+      return;
+    }
+    this.teasingHub = true;
+    try {
+      const jobs = await this.database.job.findMany({
+        where: { status: 'open' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+      if (jobs.length === 0) {
+        await ctx.answerCbQuery('No open jobs to tease right now.');
+        return;
+      }
+      const username = ctx.botInfo.username;
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelOpenJobsTeaser(jobs, username),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [
+              url(
+                '💼 Browse Open Jobs on Bot',
+                `https://t.me/${username}?start=jobs`,
+              ),
+            ],
+          ]),
+        },
+      );
+      this.logger.log(
+        `[Audit] action=job.tease_hub count=${jobs.length} messageId=${posted.message_id}`,
+      );
+      await ctx.answerCbQuery('Open jobs teaser posted to channel!');
+      await ctx.reply(
+        `📢 Posted open jobs teaser (${jobs.length} open): ${CHANNEL_URL}/${posted.message_id}`,
+        HTML,
+      );
+    } catch (error) {
+      this.logger.error(`Could not tease open jobs: ${errorMessage(error)}`);
+      await ctx.answerCbQuery('Failed to post teaser to channel.');
+    } finally {
+      this.teasingHub = false;
     }
   }
 
@@ -1162,7 +1297,19 @@ export class JobsService {
           ? [[callback('📄 Apply Now (Send CV)', `job:apply:${job.id}`)]]
           : []),
       ...(isAdmin && job.status === 'open' && !job.channelMessageId
-        ? [[callback('📣 Post full job to channel', `job:publish:${job.id}`)]]
+        ? [
+            [callback('📣 Post full job to channel', `job:publish:${job.id}`)],
+            ...(job.applyUrl
+              ? [
+                  [
+                    callback(
+                      '🔗 Post full job + link to channel',
+                      `job:publish_link:${job.id}`,
+                    ),
+                  ],
+                ]
+              : []),
+          ]
         : []),
       ...(isAdmin && job.status === 'open'
         ? [[callback('📢 Tease on channel (Check bot)', `job:tease:${job.id}`)]]
@@ -1750,6 +1897,16 @@ export class JobsService {
                 `job:publish:${created.id}`,
               ),
             ],
+            ...(created.applyUrl
+              ? [
+                  [
+                    callback(
+                      '🔗 Post full job + link to channel',
+                      `job:publish_link:${created.id}`,
+                    ),
+                  ],
+                ]
+              : []),
             [
               callback(
                 '📢 Tease on channel (Check bot)',

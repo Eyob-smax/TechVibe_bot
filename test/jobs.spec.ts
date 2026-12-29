@@ -4,7 +4,9 @@ import {
   formatApplicationCaption,
   formatChannelJobClosed,
   formatChannelJobPost,
+  formatChannelJobPostWithLink,
   formatChannelJobTeaser,
+  formatChannelOpenJobsTeaser,
   formatJobCard,
   formatPositionFilled,
   isExternalJob,
@@ -407,5 +409,49 @@ describe('jobs format and validation', () => {
 
     const empty = jobsListScreen('hiring', [], 0, true);
     expect(empty.text).toContain('No direct-hiring roles open');
+
+    const adminHome = jobsHomeScreen({ hiring: 1, external: 1 }, true);
+    expect(
+      adminHome.buttons.flat().some((b) => cbData(b) === 'job:tease_hub'),
+    ).toBe(true);
+    expect(home.buttons.flat().some((b) => cbData(b) === 'job:tease_hub')).toBe(
+      false,
+    );
+  });
+
+  it('formats full channel job post with external link and open jobs teaser with bot attribution', () => {
+    const ext = {
+      id: 11,
+      title: 'Data Engineer',
+      location: 'Remote',
+      compensation: '$2.5k',
+      details: 'Python & Airflow',
+      deadline: 'Feb 20',
+      applyUrl: 'https://jobs.example.com/data?ref=tv',
+      status: 'open',
+    };
+    const fullLink = formatChannelJobPostWithLink(ext, 'techvibe_zbot');
+    expect(fullLink).toContain(
+      '<a href="https://jobs.example.com/data?ref=tv">https://jobs.example.com/data?ref=tv</a>',
+    );
+    expect(fullLink).toContain('Shared from @techvibe_zbot');
+    expect(fullLink).toContain(
+      'Join my TechVibe community bot: @techvibe_zbot',
+    );
+
+    const hire = {
+      id: 12,
+      title: 'Node Dev',
+      location: 'Addis',
+      details: 'NestJS',
+      status: 'open',
+    };
+    const hub = formatChannelOpenJobsTeaser([hire, ext], 'techvibe_zbot');
+    expect(hub).toContain('2 Open Jobs on the Bot');
+    expect(hub).toContain('1 Hiring (CV in bot)');
+    expect(hub).toContain('1 Shared Job Links (External)');
+    expect(hub).toContain('Node Dev');
+    expect(hub).toContain('Data Engineer');
+    expect(hub).toContain('From @techvibe_zbot');
   });
 });

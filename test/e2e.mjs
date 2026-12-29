@@ -2630,6 +2630,20 @@ try {
         const confirmExtEdit = approveExtCalls.find(
           (c) => c.method === 'editMessageText' && c.chat_id === ADMIN,
         );
+        assert.ok(
+          confirmExtEdit.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === `job:publish_link:${sreId}`),
+        );
+
+        // Non-admin cannot post open-jobs teaser or full job with external link.
+        callback(12, 'job:tease_hub', sent(jobsHome));
+        callback(12, `job:publish_link:${sreId}`, sent(confirmExtEdit));
+        assert.deepEqual(
+          (await settle()).map((c) => c.method),
+          ['answerCallbackQuery', 'answerCallbackQuery'],
+        );
+
         callback(ADMIN, `job:publish:${sreId}`, sent(confirmExtEdit));
         const pubExtCalls = await settle();
         const chSre = pubExtCalls.find(
@@ -2642,6 +2656,70 @@ try {
           chSre.reply_markup.inline_keyboard[0][0].text,
           '📄 Apply Now',
         );
+
+        // Admin posts Open Jobs hub teaser to @devwitheyob (single button -> ?start=jobs).
+        callback(ADMIN, 'job:tease_hub', sent(jobsHome));
+        const hubJobCalls = await settle();
+        const chJobsHub = hubJobCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chJobsHub);
+        assert.match(chJobsHub.text, /Open Jobs? on the Bot/);
+        assert.match(chJobsHub.text, /From @tv_bot/);
+        assert.equal(chJobsHub.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chJobsHub.reply_markup.inline_keyboard[0][0].url,
+          'https://t.me/tv_bot?start=jobs',
+        );
+
+        // Admin posts an external job WITH its full link + bot attribution directly to @devwitheyob.
+        const dataJobRes = await fetch(`${base}/jobs`, {
+          method: 'POST',
+          headers: auth,
+          body: JSON.stringify({
+            title: 'Data Engineer',
+            location: 'Remote',
+            details: 'Python & Airflow pipelines',
+            applyUrl: 'https://jobs.example.com/data',
+          }),
+        });
+        assert.equal(dataJobRes.status, 201);
+        const dataJob = await dataJobRes.json();
+        const dataDm = (await settle()).find(
+          (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+        );
+        assert.ok(
+          dataDm.reply_markup.inline_keyboard
+            .flat()
+            .some((b) => b.callback_data === `job:publish_link:${dataJob.id}`),
+        );
+        callback(ADMIN, `job:publish_link:${dataJob.id}`, sent(dataDm));
+        const dataPubCalls = await settle();
+        const chData = dataPubCalls.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.ok(chData);
+        assert.match(chData.text, /https:\/\/jobs\.example\.com\/data/);
+        assert.match(chData.text, /Shared from @tv_bot/);
+        assert.equal(chData.reply_markup.inline_keyboard.length, 1);
+        assert.equal(
+          chData.reply_markup.inline_keyboard[0][0].text,
+          '🔗 Apply Now',
+        );
+        assert.equal(
+          chData.reply_markup.inline_keyboard[0][0].url,
+          'https://jobs.example.com/data',
+        );
+        assert.equal(
+          (
+            await fetch(`${base}/jobs/${dataJob.id}`, {
+              method: 'DELETE',
+              headers: auth,
+            })
+          ).status,
+          200,
+        );
+        await settle();
 
         // 4. Jobs lists separate hiring vs external accurately.
         callback(5, 'job:list:external:0', sent(jobsHome));
