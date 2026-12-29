@@ -115,6 +115,12 @@ export class ResourcesService {
                 `res:tease:${item.id}`,
               ),
             ],
+            [
+              Markup.button.callback(
+                '🗑️ Delete resource',
+                `res:del_ask:${item.id}`,
+              ),
+            ],
           ]
         : []),
       [Markup.button.callback('📚 All Resources', 'res:home')],
@@ -175,6 +181,87 @@ export class ResourcesService {
       return true;
     }
 
+    const delAskMatch =
+      /^res:del_ask:(\d+)(?::(books|videos|links|interview|pick):(\d+))?$/.exec(
+        data,
+      );
+    if (delAskMatch) {
+      if (!isAdmin) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      const id = Number(delAskMatch[1]);
+      const source = delAskMatch[2];
+      const page = Number(delAskMatch[3]) || 0;
+      const item = await this.database.resource.findUnique({ where: { id } });
+      if (!item) {
+        await ctx.answerCbQuery('Resource not found.');
+        return true;
+      }
+      const confirmCb = source
+        ? `res:del:${id}:${source}:${page}`
+        : `res:del:${id}`;
+      const cancelCb =
+        source === 'pick'
+          ? `res:tease_pick:${page}`
+          : source
+            ? `res:cat:${source}:${page}`
+            : 'res:home';
+      await ctx.answerCbQuery();
+      const promptText = `🗑️ <b>Delete resource #${item.id}?</b>\n\n<b>${escapeHtml(item.title)}</b>\n\nThis removes it from Resources permanently.`;
+      const markup = Markup.inlineKeyboard([
+        [
+          Markup.button.callback('✅ Yes, delete', confirmCb),
+          Markup.button.callback('❌ Cancel', cancelCb),
+        ],
+      ]);
+      await ctx
+        .editMessageText(promptText, { ...HTML, ...markup })
+        .catch(() => ctx.reply(promptText, { ...HTML, ...markup }));
+      return true;
+    }
+
+    const delMatch =
+      /^res:del:(\d+)(?::(books|videos|links|interview|pick):(\d+))?$/.exec(
+        data,
+      );
+    if (delMatch) {
+      if (!isAdmin) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      const id = Number(delMatch[1]);
+      const source = delMatch[2];
+      const page = Number(delMatch[3]) || 0;
+      const { count } = await this.database.resource.deleteMany({
+        where: { id },
+      });
+      await this.database.bookmark
+        .deleteMany({ where: { kind: 'resource', itemId: id } })
+        .catch(() => undefined);
+      if (count > 0) {
+        this.logger.log(`[Audit] action=resource.delete target=${id}`);
+      }
+      await ctx.answerCbQuery(
+        count > 0
+          ? `Deleted resource #${id}.`
+          : `Resource #${id} was already deleted.`,
+      );
+      if (source === 'pick') {
+        await this.sendTeasePicker(ctx, page, true);
+      } else if (source) {
+        const category = normalizeCategory(source);
+        if (category) await this.sendCategory(ctx, category, page, true);
+      } else {
+        await ctx
+          .editMessageText(`🗑️ Deleted resource #${id}.`, {
+            reply_markup: undefined,
+          })
+          .catch(() => undefined);
+      }
+      return true;
+    }
+
     await ctx.answerCbQuery();
 
     if (data === 'res:here') return true;
@@ -201,32 +288,7 @@ export class ResourcesService {
     const category = normalizeCategory(match[1]);
     if (!category) return true;
     this.stats.trackFrom(ctx, 'resource_cat', category);
-
-    const page = Number(match[2]) || 0;
-    const items = await this.database.resource.findMany({
-      where: { category },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    });
-    const savedIds = await this.bookmarks.savedIds(
-      ctx.from?.id ?? 0,
-      'resource',
-      items.map((item) => item.id),
-    );
-    const screen = resourceCategoryScreen(
-      category,
-      items,
-      page,
-      isAdmin,
-      savedIds,
-    );
-    try {
-      await ctx.editMessageText(screen.text, {
-        ...HTML,
-        reply_markup: { inline_keyboard: screen.buttons },
-      });
-    } catch (error) {
-      if (!/message is not modified/i.test(errorMessage(error))) throw error;
-    }
+    await this.sendCategory(ctx, category, Number(match[2]) || 0, true);
     return true;
   }
 
@@ -308,6 +370,7 @@ export class ResourcesService {
               '📢 Tease on channel (Check bot)',
               `res:tease:${created.id}`,
             ),
+            Markup.button.callback('🗑️ Delete', `res:del_ask:${created.id}`),
           ],
         ]),
       );
@@ -316,6 +379,46 @@ export class ResourcesService {
       this.logger.error(`Save resource failed: ${errorMessage(error)}`);
       await ctx.reply(`🚨 Could not save resource: ${errorMessage(error)}`);
     }
+  }
+
+  private async sendCategory(
+    ctx: Context,
+    category: ResourceCategory,
+    page: number,
+    edit: boolean,
+  ) {
+    const isAdmin = this.questions.isAdmin(ctx);
+    const items = await this.database.resource.findMany({
+      where: { category },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const savedIds = await this.bookmarks.savedIds(
+      ctx.from?.id ?? 0,
+      'resource',
+      items.map((item) => item.id),
+    );
+    const screen = resourceCategoryScreen(
+      category,
+      items,
+      page,
+      isAdmin,
+      savedIds,
+    );
+    if (edit) {
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          reply_markup: { inline_keyboard: screen.buttons },
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
+      return;
+    }
+    await ctx.reply(screen.text, {
+      ...HTML,
+      reply_markup: { inline_keyboard: screen.buttons },
+    });
   }
 
   private async sendTeasePicker(ctx: Context, page: number, edit: boolean) {

@@ -373,6 +373,10 @@ export class SubmissionsService {
                   '📢 Tease on channel (Check bot)',
                   `res:tease:${result.createdResource.id}`,
                 ),
+                Markup.button.callback(
+                  '🗑️ Delete',
+                  `res:del_ask:${result.createdResource.id}`,
+                ),
               ],
             ]),
           },
