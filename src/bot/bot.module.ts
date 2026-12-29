@@ -19,6 +19,7 @@ import { InterviewQuestionsService } from './interview-questions.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
 import { JobsService } from './jobs.service.js';
+import { JobAppOutboxService } from './job-app-outbox.service.js';
 import { InlineService } from './inline.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
@@ -49,6 +50,7 @@ import { AiModule } from '../ai/ai.module.js';
     SubmissionsService,
     StatsService,
     JobsService,
+    JobAppOutboxService,
     InlineService,
     BookmarksService,
     RecapService,
