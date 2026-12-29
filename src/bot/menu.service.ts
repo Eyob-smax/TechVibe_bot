@@ -129,6 +129,8 @@ export class MenuService {
     else if (payload === 'recap') await this.recap.sendRecap(ctx);
     else if (payload && /^apply-\d+$/.test(payload)) {
       await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
+    } else if (payload && /^res-\d+$/.test(payload)) {
+      await this.resources.openFromLink(ctx, Number(payload.slice(4)));
     } else return false;
     return true;
   }

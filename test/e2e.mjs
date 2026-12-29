@@ -1027,6 +1027,7 @@ try {
     },
     'resources can be added, browsed and deleted': async () => {
       message('/delresource 1');
+      message('/teaseresource 1');
       message('/pending');
       assert.ok(
         (await settle()).every((c) => /do not know that command/.test(c.text)),
@@ -1035,7 +1036,12 @@ try {
         '/addresource books | DDIA | https://dataintensive.net | Best backend book',
         { from: ADMIN },
       );
-      assert.match((await settle())[0].text, /Saved resource #1/);
+      const [savedRes1] = await settle();
+      assert.match(savedRes1.text, /Saved resource #1/);
+      assert.equal(
+        savedRes1.reply_markup.inline_keyboard[0][0].callback_data,
+        'res:tease:1',
+      );
       message('/addresource', { from: ADMIN });
       assert.match((await settle())[0].text, /category \| title/);
       message('videos | Event Loop | https://youtu.be/abc', { from: ADMIN });
@@ -1050,6 +1056,82 @@ try {
       assert.match(books.text, /https:\/\/dataintensive\.net/);
       assert.match(books.text, /Best backend book/);
       assert.doesNotMatch(books.text, /\[#1\]/);
+
+      // Non-admin cannot tease resources or the hub.
+      callback(5, 'res:tease:1', sent(savedRes1));
+      callback(5, 'res:tease_pick:0', sent(home));
+      callback(5, 'res:tease_hub', sent(home));
+      const blockedTease = await settle();
+      assert.deepEqual(
+        blockedTease.map((c) => c.method),
+        ['answerCallbackQuery', 'answerCallbackQuery', 'answerCallbackQuery'],
+      );
+
+      // Admin teases resource #1 -> single button leading into bot without raw URL.
+      callback(ADMIN, 'res:tease:1', sent(savedRes1));
+      const teaseResCalls = await settle();
+      const chResTease = teaseResCalls.find(
+        (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+      );
+      assert.ok(chResTease);
+      assert.match(chResTease.text, /New Resource on the Bot/);
+      assert.match(chResTease.text, /DDIA/);
+      assert.match(chResTease.text, /📚 Books/);
+      assert.doesNotMatch(chResTease.text, /dataintensive\.net/);
+      assert.equal(chResTease.reply_markup.inline_keyboard.length, 1);
+      assert.equal(
+        chResTease.reply_markup.inline_keyboard[0][0].text,
+        '📚 Check Resource on Bot',
+      );
+      assert.equal(
+        chResTease.reply_markup.inline_keyboard[0][0].url,
+        'https://t.me/tv_bot?start=res-1',
+      );
+
+      // Opening ?start=res-1 shows the resource card with Open Resource & Save buttons.
+      message('/start res-1', { from: 5 });
+      const [resCard] = await settle();
+      assert.match(resCard.text, /DDIA/);
+      const cardBtns = resCard.reply_markup.inline_keyboard.flat();
+      assert.ok(
+        cardBtns.some(
+          (b) =>
+            b.text === '🔗 Open Resource' &&
+            b.url === 'https://dataintensive.net',
+        ),
+      );
+      assert.ok(
+        cardBtns.some((b) => b.callback_data === 'bm:toggle:resource:1'),
+      );
+
+      // Admin opens picker from Resources and teases the full hub.
+      callback(ADMIN, 'res:tease_pick:0', sent(home));
+      const pickerEdit = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.ok(pickerEdit);
+      assert.match(pickerEdit.text, /Tease a resource on channel/);
+      callback(ADMIN, 'res:tease_hub', sent(pickerEdit));
+      const hubCalls = await settle();
+      const chHub = hubCalls.find(
+        (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+      );
+      assert.ok(chHub);
+      assert.match(chHub.text, /Curated Dev Resources on the Bot/);
+      assert.equal(chHub.reply_markup.inline_keyboard.length, 1);
+      assert.equal(
+        chHub.reply_markup.inline_keyboard[0][0].url,
+        'https://t.me/tv_bot?start=resources',
+      );
+
+      // Admin command /teaseresource 1 posts directly.
+      message('/teaseresource 1', { from: ADMIN });
+      const cmdTease = (await settle()).find(
+        (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+      );
+      assert.ok(cmdTease);
+      assert.match(cmdTease.text, /DDIA/);
+
       message('/delresource 2', { from: ADMIN });
       assert.match((await settle())[0].text, /Deleted resource #2/);
     },
@@ -1165,10 +1247,13 @@ try {
         callback(ADMIN, 'sub:approve:1', sent(reviewCard));
         const approveCalls = await settle();
         assert.equal(sql('SELECT count(*) FROM "Resource"'), '2');
-        assert.ok(
-          approveCalls.some(
-            (c) => c.method === 'editMessageText' && /Approved/.test(c.text),
-          ),
+        const approvedResEdit = approveCalls.find(
+          (c) => c.method === 'editMessageText' && /Approved/.test(c.text),
+        );
+        assert.ok(approvedResEdit);
+        assert.equal(
+          approvedResEdit.reply_markup.inline_keyboard[0][0].callback_data,
+          'res:tease:3',
         );
         assert.ok(
           approveCalls.some(

@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Context } from 'telegraf';
+import { ConfigService } from '@nestjs/config';
+import { InjectBot } from 'nestjs-telegraf';
+import { Context, Markup, Telegraf } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { QuestionsService } from './questions.service.js';
@@ -7,13 +9,20 @@ import { SubmissionsService } from './submissions.service.js';
 import { StatsService } from './stats.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { AlertsService } from './alerts.service.js';
+import { bookmarkButtonLabel } from './utils/bookmarks-format.js';
+import { CHANNEL_URL } from './utils/menu-buttons.js';
+import { escapeHtml } from './utils/post-text.js';
 import {
+  formatChannelResourcesHubTeaser,
+  formatChannelResourceTeaser,
+  formatResourceCard,
   normalizeCategory,
   parseResourceInput,
   RESOURCE_CATEGORIES,
   ResourceCategory,
   resourceCategoryScreen,
   resourcesHomeScreen,
+  resourceTeasePickerScreen,
 } from './utils/resources-format.js';
 
 const HTML = {
@@ -33,8 +42,13 @@ const errorMessage = (error: unknown) =>
 @Injectable()
 export class ResourcesService {
   private readonly logger = new Logger(ResourcesService.name);
+  private readonly channelId: string;
+  private readonly teasing = new Set<number>();
+  private teasingHub = false;
 
   constructor(
+    config: ConfigService,
+    @InjectBot() private readonly bot: Telegraf,
     private readonly database: DatabaseService,
     private readonly expectations: ExpectationsService,
     private readonly questions: QuestionsService,
@@ -42,7 +56,9 @@ export class ResourcesService {
     private readonly stats: StatsService,
     private readonly bookmarks: BookmarksService,
     private readonly alerts: AlertsService,
-  ) {}
+  ) {
+    this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
+  }
 
   async sendHome(ctx: Context) {
     this.expectations.clear(ctx);
@@ -53,10 +69,112 @@ export class ResourcesService {
     });
   }
 
+  async openFromLink(ctx: Context, resourceId: number) {
+    this.expectations.clear(ctx);
+    this.stats.trackFrom(ctx, 'feature', 'resources');
+    const item = await this.database.resource.findUnique({
+      where: { id: resourceId },
+    });
+    if (!item) {
+      await ctx.reply(
+        'I could not find that resource — here is the full library:',
+      );
+      await this.sendHome(ctx);
+      return;
+    }
+    const isAdmin = this.questions.isAdmin(ctx);
+    const isSaved = await this.bookmarks.isSaved(
+      ctx.from?.id ?? 0,
+      'resource',
+      item.id,
+    );
+    const category = normalizeCategory(item.category);
+    const buttons = [
+      ...(item.url ? [[Markup.button.url('🔗 Open Resource', item.url)]] : []),
+      [
+        Markup.button.callback(
+          bookmarkButtonLabel('resource', item.title, isSaved),
+          `bm:toggle:resource:${item.id}`,
+        ),
+      ],
+      ...(category
+        ? [
+            [
+              Markup.button.callback(
+                `📂 More in ${RESOURCE_CATEGORIES[category]}`,
+                `res:cat:${category}:0`,
+              ),
+            ],
+          ]
+        : []),
+      ...(isAdmin
+        ? [
+            [
+              Markup.button.callback(
+                '📢 Tease on channel (Check bot)',
+                `res:tease:${item.id}`,
+              ),
+            ],
+          ]
+        : []),
+      [Markup.button.callback('📚 All Resources', 'res:home')],
+    ];
+    await ctx.reply(formatResourceCard(item), {
+      ...HTML,
+      ...Markup.inlineKeyboard(buttons),
+    });
+  }
+
+  async handleTeaseCommand(ctx: Context, args: string) {
+    const trimmed = args.trim();
+    if (!trimmed) {
+      await this.sendTeasePicker(ctx, 0, false);
+      return;
+    }
+    const id = Number(trimmed);
+    if (!Number.isInteger(id) || id <= 0) {
+      await ctx.reply(
+        'Use: /teaseresource <id> (or /teaseresource to pick from a list)',
+      );
+      return;
+    }
+    await this.teaseResourceOnChannel(ctx, id, false);
+  }
+
   async handleButton(ctx: Context): Promise<boolean> {
     const query = ctx.callbackQuery;
     const data = query && 'data' in query ? query.data : '';
     if (!data.startsWith('res:')) return false;
+
+    const isAdmin = this.questions.isAdmin(ctx);
+
+    const pickMatch = /^res:tease_pick:(\d+)$/.exec(data);
+    if (pickMatch) {
+      await ctx.answerCbQuery();
+      if (!isAdmin) return true;
+      await this.sendTeasePicker(ctx, Number(pickMatch[1]), true);
+      return true;
+    }
+
+    if (data === 'res:tease_hub') {
+      if (!isAdmin) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      await this.teaseHubOnChannel(ctx);
+      return true;
+    }
+
+    const teaseMatch = /^res:tease:(\d+)$/.exec(data);
+    if (teaseMatch) {
+      if (!isAdmin) {
+        await ctx.answerCbQuery();
+        return true;
+      }
+      await this.teaseResourceOnChannel(ctx, Number(teaseMatch[1]), true);
+      return true;
+    }
+
     await ctx.answerCbQuery();
 
     if (data === 'res:here') return true;
@@ -65,7 +183,6 @@ export class ResourcesService {
       return true;
     }
 
-    const isAdmin = this.questions.isAdmin(ctx);
     if (data === 'res:home') {
       const screen = await this.buildHomeScreen(isAdmin);
       try {
@@ -185,11 +302,135 @@ export class ResourcesService {
       this.expectations.clear(ctx);
       await ctx.reply(
         `✅ Saved resource #${created.id} under ${RESOURCE_CATEGORIES[parsed.data.category]}:\n${created.title}`,
+        Markup.inlineKeyboard([
+          [
+            Markup.button.callback(
+              '📢 Tease on channel (Check bot)',
+              `res:tease:${created.id}`,
+            ),
+          ],
+        ]),
       );
       await this.alerts.notifyNewResource(created);
     } catch (error) {
       this.logger.error(`Save resource failed: ${errorMessage(error)}`);
       await ctx.reply(`🚨 Could not save resource: ${errorMessage(error)}`);
+    }
+  }
+
+  private async sendTeasePicker(ctx: Context, page: number, edit: boolean) {
+    const items = await this.database.resource.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const screen = resourceTeasePickerScreen(items, page);
+    if (edit) {
+      try {
+        await ctx.editMessageText(screen.text, {
+          ...HTML,
+          reply_markup: { inline_keyboard: screen.buttons },
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(errorMessage(error))) throw error;
+      }
+      return;
+    }
+    await ctx.reply(screen.text, {
+      ...HTML,
+      reply_markup: { inline_keyboard: screen.buttons },
+    });
+  }
+
+  private async teaseResourceOnChannel(
+    ctx: Context,
+    resourceId: number,
+    fromCallback: boolean,
+  ) {
+    if (this.teasing.has(resourceId)) {
+      if (fromCallback) await ctx.answerCbQuery('Already posting...');
+      return;
+    }
+    this.teasing.add(resourceId);
+    try {
+      const item = await this.database.resource.findUnique({
+        where: { id: resourceId },
+      });
+      if (!item) {
+        const msg = `I found no resource #${resourceId}.`;
+        if (fromCallback) await ctx.answerCbQuery(msg);
+        else await ctx.reply(msg);
+        return;
+      }
+      const username = ctx.botInfo.username;
+      const deepLink = `https://t.me/${username}?start=res-${item.id}`;
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelResourceTeaser(item, username),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [Markup.button.url('📚 Check Resource on Bot', deepLink)],
+          ]),
+        },
+      );
+      this.logger.log(
+        `[Audit] action=resource.tease target=${item.id} messageId=${posted.message_id}`,
+      );
+      if (fromCallback) {
+        await ctx.answerCbQuery('Resource teaser posted to channel!');
+      }
+      await ctx.reply(
+        `📢 Posted resource teaser for <b>${escapeHtml(item.title)}</b>: ${CHANNEL_URL}/${posted.message_id}`,
+        HTML,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not tease resource #${resourceId}: ${errorMessage(error)}`,
+      );
+      if (fromCallback) {
+        await ctx.answerCbQuery('Failed to post teaser to channel.');
+      } else {
+        await ctx.reply('🚨 Could not post resource teaser right now.');
+      }
+    } finally {
+      this.teasing.delete(resourceId);
+    }
+  }
+
+  private async teaseHubOnChannel(ctx: Context) {
+    if (this.teasingHub) {
+      await ctx.answerCbQuery('Already posting...');
+      return;
+    }
+    this.teasingHub = true;
+    try {
+      const total = await this.database.resource.count();
+      const username = ctx.botInfo.username;
+      const deepLink = `https://t.me/${username}?start=resources`;
+      const posted = await this.bot.telegram.sendMessage(
+        this.channelId,
+        formatChannelResourcesHubTeaser(total, username),
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [Markup.button.url('📚 Browse Resources on Bot', deepLink)],
+          ]),
+        },
+      );
+      this.logger.log(
+        `[Audit] action=resource.tease_hub total=${total} messageId=${posted.message_id}`,
+      );
+      await ctx.answerCbQuery('Resources library teaser posted!');
+      await ctx.reply(
+        `📢 Posted resources library teaser: ${CHANNEL_URL}/${posted.message_id}`,
+        HTML,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not tease resources hub: ${errorMessage(error)}`,
+      );
+      await ctx.answerCbQuery('Failed to post teaser to channel.');
+    } finally {
+      this.teasingHub = false;
     }
   }
 

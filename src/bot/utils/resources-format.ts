@@ -1,7 +1,8 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
 import { bookmarkButtonLabel, pairRows } from './bookmarks-format.js';
-import { escapeHtml } from './post-text.js';
+import { communityBotTag } from './menu-buttons.js';
+import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 
 export const RESOURCE_CATEGORIES = {
   books: '📚 Books',
@@ -136,7 +137,10 @@ export function resourcesHomeScreen(
       ? 'No resources added yet. Check back soon!'
       : `${total} curated ${total === 1 ? 'resource' : 'resources'} — pick a category:`,
     ...(isAdmin
-      ? ['', '<i>Admin: /addresource or /delresource &lt;id&gt;</i>']
+      ? [
+          '',
+          '<i>Admin: /addresource · /teaseresource &lt;id&gt; · /delresource &lt;id&gt;</i>',
+        ]
       : []),
   ];
 
@@ -156,6 +160,9 @@ export function resourcesHomeScreen(
         ),
         callback('🔖 My Saved', 'bm:list'),
       ],
+      ...(isAdmin
+        ? [[callback('📢 Tease a resource on channel', 'res:tease_pick:0')]]
+        : []),
     ],
   };
 }
@@ -217,6 +224,109 @@ export function resourceCategoryScreen(
       ...saveRows,
       ...pager,
       [callback('⬅️ All categories', 'res:home')],
+    ],
+  };
+}
+
+export function formatChannelResourceTeaser(
+  item: ResourceItem,
+  botUsername?: string,
+): string {
+  const categoryLabel =
+    RESOURCE_CATEGORIES[item.category as ResourceCategory] ?? '📚 Resource';
+  return [
+    '📚 <b>New Resource on the Bot — Go Check It Out!</b>',
+    '',
+    `<b>${escapeHtml(item.title)}</b>`,
+    categoryLabel,
+    ...(item.note ? ['', escapeHtml(item.note)] : []),
+    '',
+    'Open it on the bot to get the link and save it to your reading list!',
+    '',
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #resources',
+  ].join('\n');
+}
+
+export function formatChannelResourcesHubTeaser(
+  total: number,
+  botUsername?: string,
+): string {
+  const summary =
+    total === 1 ? '1 curated resource' : `${total} curated resources`;
+  return [
+    '📚 <b>Curated Dev Resources on the Bot!</b>',
+    '',
+    `Browse ${summary} across books, videos, links & tools, and interview prep.`,
+    '',
+    'Tap below to explore the full library and save your favorites!',
+    '',
+    communityBotTag(botUsername),
+    `<b>${CHANNEL_MENTION}</b>`,
+    '#TechVibe #resources',
+  ].join('\n');
+}
+
+export function formatResourceCard(item: ResourceItem): string {
+  const categoryLabel =
+    RESOURCE_CATEGORIES[item.category as ResourceCategory] ?? '📚 Resource';
+  return [
+    categoryLabel,
+    '',
+    `<b>${escapeHtml(item.title)}</b>`,
+    ...(item.note ? ['', escapeHtml(item.note)] : []),
+    ...(item.url ? ['', escapeHtml(item.url)] : []),
+  ].join('\n');
+}
+
+const truncateLabel = (text: string, max = 40) =>
+  text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+
+export function resourceTeasePickerScreen(
+  items: ResourceItem[],
+  page: number,
+): Screen {
+  if (items.length === 0) {
+    return {
+      text: '📢 <b>Tease a resource on channel</b>\n\nNo resources added yet. Use /addresource first.',
+      buttons: [
+        [callback('📚 Tease full Resources Library', 'res:tease_hub')],
+        [callback('⬅️ Back to Resources', 'res:home')],
+      ],
+    };
+  }
+
+  const totalPages = Math.ceil(items.length / PAGE_SIZE);
+  const at = ((page % totalPages) + totalPages) % totalPages;
+  const slice = items.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
+
+  const pager =
+    totalPages > 1
+      ? [
+          [
+            callback(
+              '◀️',
+              `res:tease_pick:${(at + totalPages - 1) % totalPages}`,
+            ),
+            callback(`${at + 1} of ${totalPages}`, 'res:here'),
+            callback('▶️', `res:tease_pick:${(at + 1) % totalPages}`),
+          ],
+        ]
+      : [];
+
+  return {
+    text: '📢 <b>Tease a resource on channel</b>\n\nPick a resource to post a teaser on the channel (users open the bot for the link):',
+    buttons: [
+      ...slice.map((item) => [
+        callback(
+          `📢 #${item.id} ${truncateLabel(item.title)}`,
+          `res:tease:${item.id}`,
+        ),
+      ]),
+      ...pager,
+      [callback('📚 Tease full Resources Library', 'res:tease_hub')],
+      [callback('⬅️ Back to Resources', 'res:home')],
     ],
   };
 }
