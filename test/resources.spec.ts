@@ -1,10 +1,19 @@
 import {
+  formatChannelResourcesHubTeaser,
+  formatChannelResourceTeaser,
+  formatResourceCard,
   normalizeCategory,
   PAGE_SIZE,
   parseResourceInput,
   resourceCategoryScreen,
   resourcesHomeScreen,
+  resourceTeasePickerScreen,
 } from '../src/bot/utils/resources-format.js';
+
+const cbData = (btn: object) =>
+  'callback_data' in btn
+    ? (btn as { callback_data: string }).callback_data
+    : undefined;
 
 describe('resources format', () => {
   it.each([
@@ -97,6 +106,64 @@ describe('resources format', () => {
     expect(adminScreen.text).toContain('/addresource');
     expect(adminScreen.buttons[4][0].text).toBe('➕ Add a resource');
     expect(adminScreen.buttons[4][1].text).toBe('🔖 My Saved');
+    expect(adminScreen.buttons).toHaveLength(6);
+    expect(cbData(adminScreen.buttons[5][0])).toBe('res:tease_pick:0');
+  });
+
+  it('formats channel resource teaser without exposing raw URL', () => {
+    const html = formatChannelResourceTeaser(
+      {
+        id: 1,
+        category: 'books',
+        title: 'DDIA <2nd>',
+        url: 'https://dataintensive.net',
+        note: 'Distributed & reliable',
+      },
+      'techvibe_zbot',
+    );
+    expect(html).toContain('New Resource on the Bot — Go Check It Out!');
+    expect(html).toContain('DDIA &lt;2nd&gt;');
+    expect(html).toContain('📚 Books');
+    expect(html).toContain('Distributed &amp; reliable');
+    expect(html).not.toContain('dataintensive.net');
+    expect(html).toContain('Join my TechVibe community bot: @techvibe_zbot');
+    expect(html).toContain('#TechVibe #resources');
+  });
+
+  it('formats resources hub teaser and single resource card', () => {
+    const hub = formatChannelResourcesHubTeaser(12, 'techvibe_zbot');
+    expect(hub).toContain('Curated Dev Resources on the Bot!');
+    expect(hub).toContain('12 curated resources');
+    expect(hub).toContain('Join my TechVibe community bot: @techvibe_zbot');
+
+    const card = formatResourceCard({
+      id: 1,
+      category: 'videos',
+      title: 'Event Loop & Microtasks',
+      url: 'https://youtu.be/abc',
+      note: 'Must watch',
+    });
+    expect(card).toContain('🎬 Videos');
+    expect(card).toContain('Event Loop &amp; Microtasks');
+    expect(card).toContain('Must watch');
+    expect(card).toContain('https://youtu.be/abc');
+  });
+
+  it('renders resource tease picker with pagination and hub option', () => {
+    const items = Array.from({ length: PAGE_SIZE + 1 }, (_, i) => ({
+      id: i + 1,
+      category: 'links',
+      title: i === 0 ? 'A'.repeat(55) : `Item ${i + 1}`,
+      url: null,
+      note: null,
+    }));
+    const page0 = resourceTeasePickerScreen(items, 0);
+    expect(cbData(page0.buttons[0][0])).toBe('res:tease:1');
+    expect(page0.buttons[0][0].text.endsWith('…')).toBe(true);
+    const flat = page0.buttons.flat();
+    expect(flat.some((b) => cbData(b) === 'res:tease_pick:1')).toBe(true);
+    expect(flat.some((b) => cbData(b) === 'res:tease_hub')).toBe(true);
+    expect(flat.some((b) => cbData(b) === 'res:home')).toBe(true);
   });
 
   it('escapes HTML, shows admin ids, and paginates', () => {

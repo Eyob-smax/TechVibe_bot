@@ -53,6 +53,10 @@ const ADMIN_COMMANDS = [
   { command: 'links', description: 'Join links, and who they brought' },
   { command: 'addresource', description: 'Add a resource' },
   { command: 'delresource', description: 'Delete a resource by id' },
+  {
+    command: 'teaseresource',
+    description: 'Post a resource teaser to the channel',
+  },
   { command: 'addquestion', description: 'Add an interview question' },
   { command: 'delquestion', description: 'Delete an interview question by id' },
   { command: 'pending', description: 'Review pending user submissions' },
@@ -64,7 +68,7 @@ const ADMIN_COMMANDS = [
   { command: 'admin', description: 'Open the admin control panel' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource, /teaseresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -341,6 +345,20 @@ export class BotUpdate {
     await this.resources.handleDeleteCommand(
       ctx,
       text.replace(/^\/delresource(?:@\w+)?/i, '').trim(),
+    );
+  }
+
+  @Command('teaseresource')
+  async onTeaseResource(@Ctx() ctx: Context) {
+    if (!isPrivate(ctx)) return;
+    if (ctx.from?.id !== this.adminId) {
+      await ctx.reply(UNKNOWN_COMMAND);
+      return;
+    }
+    const { text } = ctx.message as { text: string };
+    await this.resources.handleTeaseCommand(
+      ctx,
+      text.replace(/^\/teaseresource(?:@\w+)?/i, '').trim(),
     );
   }
 

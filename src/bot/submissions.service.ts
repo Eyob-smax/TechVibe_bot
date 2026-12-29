@@ -352,6 +352,21 @@ export class SubmissionsService {
             ]),
           },
         );
+      } else if (result.createdResource) {
+        await ctx.editMessageText(
+          `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
+          {
+            ...HTML,
+            ...Markup.inlineKeyboard([
+              [
+                Markup.button.callback(
+                  '📢 Tease on channel (Check bot)',
+                  `res:tease:${result.createdResource.id}`,
+                ),
+              ],
+            ]),
+          },
+        );
       } else {
         await ctx.editMessageText(
           `✅ <b>Approved</b> (${result.label} #${result.createdId})\n\n${escapeHtml(result.summary)}`,
