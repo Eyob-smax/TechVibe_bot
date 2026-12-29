@@ -209,19 +209,28 @@ export function resourceCategoryScreen(
         ]
       : [];
 
-  const saveRows = pairRows(
-    slice.map((item) =>
-      callback(
-        bookmarkButtonLabel('resource', item.title, savedIds.has(item.id)),
-        `bm:toggle:resource:${item.id}`,
-      ),
-    ),
-  );
+  const actionRows = isAdmin
+    ? slice.map((item) => [
+        callback(
+          bookmarkButtonLabel('resource', item.title, savedIds.has(item.id)),
+          `bm:toggle:resource:${item.id}`,
+        ),
+        callback('📢 Tease', `res:tease:${item.id}`),
+        callback('🗑️ Delete', `res:del_ask:${item.id}:${category}:${at}`),
+      ])
+    : pairRows(
+        slice.map((item) =>
+          callback(
+            bookmarkButtonLabel('resource', item.title, savedIds.has(item.id)),
+            `bm:toggle:resource:${item.id}`,
+          ),
+        ),
+      );
 
   return {
     text: `<b>${label}</b>\n\n${lines.join('\n\n')}`,
     buttons: [
-      ...saveRows,
+      ...actionRows,
       ...pager,
       [callback('⬅️ All categories', 'res:home')],
     ],
@@ -323,6 +332,7 @@ export function resourceTeasePickerScreen(
           `📢 #${item.id} ${truncateLabel(item.title)}`,
           `res:tease:${item.id}`,
         ),
+        callback('🗑️', `res:del_ask:${item.id}:pick:${at}`),
       ]),
       ...pager,
       [callback('📚 Tease full Resources Library', 'res:tease_hub')],

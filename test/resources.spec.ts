@@ -160,6 +160,7 @@ describe('resources format', () => {
     const page0 = resourceTeasePickerScreen(items, 0);
     expect(cbData(page0.buttons[0][0])).toBe('res:tease:1');
     expect(page0.buttons[0][0].text.endsWith('…')).toBe(true);
+    expect(cbData(page0.buttons[0][1])).toBe('res:del_ask:1:pick:0');
     const flat = page0.buttons.flat();
     expect(flat.some((b) => cbData(b) === 'res:tease_pick:1')).toBe(true);
     expect(flat.some((b) => cbData(b) === 'res:tease_hub')).toBe(true);
@@ -179,12 +180,22 @@ describe('resources format', () => {
     expect(page0.text).toContain(
       '[#1] <a href="https://example.com/?a=1&amp;b=2">Book &lt;1&gt;</a> — A &amp; B',
     );
-    expect(page0.buttons).toHaveLength(6);
+    expect(page0.buttons).toHaveLength(10);
     expect(page0.buttons[0][0].text).toBe('✅ Book <1>');
-    expect(page0.buttons[0][1].text).toBe('🔖 Book <2>');
+    expect(cbData(page0.buttons[0][1])).toBe('res:tease:1');
+    expect(cbData(page0.buttons[0][2])).toBe('res:del_ask:1:books:0');
 
     const userPage1 = resourceCategoryScreen('books', items, 1, false);
     expect(userPage1.text).not.toContain('[#');
     expect(userPage1.text).toContain('Book &lt;9&gt;');
+    expect(
+      userPage1.buttons
+        .flat()
+        .some(
+          (b) =>
+            cbData(b)?.startsWith('res:tease:') ||
+            cbData(b)?.startsWith('res:del_ask:'),
+        ),
+    ).toBe(false);
   });
 });

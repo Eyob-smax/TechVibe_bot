@@ -1132,8 +1132,53 @@ try {
       assert.ok(cmdTease);
       assert.match(cmdTease.text, /DDIA/);
 
+      // Admin category view shows Tease & Delete buttons directly on existing resources.
+      callback(ADMIN, 'res:cat:books:0', sent(home));
+      const adminBooks = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      const adminBookBtns = adminBooks.reply_markup.inline_keyboard.flat();
+      assert.ok(adminBookBtns.some((b) => b.callback_data === 'res:tease:1'));
+      assert.ok(
+        adminBookBtns.some((b) => b.callback_data === 'res:del_ask:1:books:0'),
+      );
+      assert.equal(
+        books.reply_markup.inline_keyboard
+          .flat()
+          .some((b) => b.callback_data?.startsWith('res:del_ask:')),
+        false,
+      );
+
+      // Non-admin cannot open delete confirmation or delete a resource.
+      callback(5, 'res:del_ask:2:videos:0', sent(adminBooks));
+      callback(5, 'res:del:2:videos:0', sent(adminBooks));
+      assert.deepEqual(
+        (await settle()).map((c) => c.method),
+        ['answerCallbackQuery', 'answerCallbackQuery'],
+      );
+      assert.equal(sql('SELECT count(*) FROM "Resource" WHERE id = 2'), '1');
+
+      // Admin confirms deleting Resource #2 via button -> removed and refreshed in place.
+      callback(ADMIN, 'res:del_ask:2:videos:0', sent(adminBooks));
+      const delAskEdit = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.match(delAskEdit.text, /Delete resource #2\?/);
+      const delAskBtns = delAskEdit.reply_markup.inline_keyboard.flat();
+      assert.ok(
+        delAskBtns.some((b) => b.callback_data === 'res:del:2:videos:0'),
+      );
+      assert.ok(delAskBtns.some((b) => b.callback_data === 'res:cat:videos:0'));
+      callback(ADMIN, 'res:del:2:videos:0', sent(delAskEdit));
+      const afterDelEdit = (await settle()).find(
+        (c) => c.method === 'editMessageText',
+      );
+      assert.match(afterDelEdit.text, /Nothing here yet/);
+      assert.equal(sql('SELECT count(*) FROM "Resource" WHERE id = 2'), '0');
+
+      // /delresource CLI still handles missing ids cleanly.
       message('/delresource 2', { from: ADMIN });
-      assert.match((await settle())[0].text, /Deleted resource #2/);
+      assert.match((await settle())[0].text, /found no resource #2/);
     },
     'interview questions unlock after inviting 2 distinct friends':
       async () => {
