@@ -8,7 +8,37 @@ import {
   parseStoredJob,
   parseStoredQuestion,
   parseStoredResource,
+  contributorLink,
+  thanksForPublished,
+  thanksForSubmitting,
 } from '../src/bot/utils/submissions-format.js';
+
+describe('thanking contributors', () => {
+  it('thanks by name and says what happens next', () => {
+    const text = thanksForSubmitting('job', 'Selam');
+    expect(text).toContain(
+      'Thank you, Selam! You are helping someone on the other side',
+    );
+    expect(text).toContain('your job will appear in Jobs');
+    expect(thanksForSubmitting('resource')).toContain('Thank you!');
+  });
+
+  it('links to people without a username and escapes names', () => {
+    expect(contributorLink('@abebe_dev', 5)).toBe(
+      '<a href="tg://user?id=5">@abebe_dev</a>',
+    );
+    expect(contributorLink('<b>', 5)).toBe(
+      '<a href="tg://user?id=5">&lt;b&gt;</a> (no username)',
+    );
+    expect(contributorLink('Abebe')).toBe('Abebe');
+  });
+
+  it('escapes the title of what went live', () => {
+    expect(thanksForPublished('interview_question', 'a < b')).toContain(
+      'Your interview question is now live in Interview Questions:\n\n<b>a &lt; b</b>',
+    );
+  });
+});
 
 describe('submissions format and validation', () => {
   it('formats a resource review card and escapes HTML', () => {

@@ -1276,6 +1276,14 @@ try {
         assert.match(reviewCard.text, /Resource submission #1/);
         assert.match(reviewCard.text, /MDN Web Docs/);
         assert.match(userConfirm.text, /Sent to Eyob for review/);
+        assert.match(
+          userConfirm.text,
+          /Thank you, Abebe! You are helping someone/,
+        );
+        assert.match(
+          reviewCard.text,
+          /From:<\/b> <a href="tg:\/\/user\?id=5">@abebe_dev<\/a>/,
+        );
         assert.equal(sql('SELECT count(*) FROM "Resource"'), '1');
         assert.equal(sql('SELECT count(*) FROM "PendingSubmission"'), '1');
 
@@ -1296,6 +1304,13 @@ try {
           (c) => c.method === 'editMessageText' && /Approved/.test(c.text),
         );
         assert.ok(approvedResEdit);
+        // The sender is thanked once, even after a double tap.
+        assert.equal(
+          approveCalls.filter(
+            (c) => c.chat_id === 5 && /is now live in Resources/.test(c.text),
+          ).length,
+          1,
+        );
         assert.equal(
           approvedResEdit.reply_markup.inline_keyboard[0][0].callback_data,
           'res:tease:3',
@@ -1392,9 +1407,22 @@ try {
           { from: 5 },
         );
         const secCalls = await settle();
-        assert.equal(secCalls.length, 1);
+        assert.equal(secCalls.length, 2);
         assert.match(secCalls[0].text, /GitHub token/);
-        assert.ok(!secCalls[0].text.includes(secret));
+        // Eyob hears who tried, never what was in it.
+        assert.equal(secCalls[1].chat_id, ADMIN);
+        assert.match(
+          secCalls[1].text,
+          /@abebe_dev<\/a> tried to send a resource/,
+        );
+        assert.ok(!JSON.stringify(secCalls).includes(secret));
+
+        // A second failed try within the hour is not reported again.
+        message('/addresource nonsense', { from: 5 });
+        assert.deepEqual(
+          (await settle()).map((c) => c.chat_id),
+          [5],
+        );
 
         // 8. Rate limit: 5 submissions/hour per user (separate user 9).
         for (let i = 1; i <= 6; i++) {

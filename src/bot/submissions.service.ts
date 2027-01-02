@@ -22,6 +22,9 @@ import {
   parseStoredQuestion,
   parseStoredResource,
   SubmissionKind,
+  formatFailedAttempt,
+  thanksForPublished,
+  thanksForSubmitting,
 } from './utils/submissions-format.js';
 
 const MAX_SUBMISSIONS_PER_HOUR = 5;
@@ -41,6 +44,8 @@ export class SubmissionsService {
   private readonly adminId: number;
   /** When each user last submitted. Only in memory, and only against flooding. */
   private readonly submitted = new Map<number, number[]>();
+  /** When a failed attempt of each user was last reported to the admin. */
+  private readonly reported = new Map<number, number>();
   /** Submissions currently being approved/rejected, guarding against double taps. */
   private readonly reviewing = new Set<number>();
 
@@ -60,14 +65,15 @@ export class SubmissionsService {
       await ctx.reply(
         `🔑 This seems to contain ${secret}, so I did not submit it.`,
       );
+      await this.reportFailedAttempt(
+        ctx,
+        'resource',
+        `it seemed to contain ${secret}`,
+      );
       return;
     }
-    await this.enqueue(
-      ctx,
-      'resource',
-      data,
-      (id, contributor) => formatResourceReview(id, data, contributor),
-      '✅ Sent to Eyob for review. Once verified, it will appear in Resources!',
+    await this.enqueue(ctx, 'resource', data, (id, name, userId) =>
+      formatResourceReview(id, data, name, userId),
     );
   }
 
@@ -77,14 +83,15 @@ export class SubmissionsService {
       await ctx.reply(
         `🔑 This seems to contain ${secret}, so I did not submit it.`,
       );
+      await this.reportFailedAttempt(
+        ctx,
+        'interview_question',
+        `it seemed to contain ${secret}`,
+      );
       return;
     }
-    await this.enqueue(
-      ctx,
-      'interview_question',
-      data,
-      (id, contributor) => formatQuestionReview(id, data, contributor),
-      '✅ Sent to Eyob for review. Once verified, it will appear in Interview Questions!',
+    await this.enqueue(ctx, 'interview_question', data, (id, name, userId) =>
+      formatQuestionReview(id, data, name, userId),
     );
   }
 
@@ -94,15 +101,44 @@ export class SubmissionsService {
       await ctx.reply(
         `🔑 This seems to contain ${secret}, so I did not submit it.`,
       );
+      await this.reportFailedAttempt(
+        ctx,
+        'job',
+        `it seemed to contain ${secret}`,
+      );
       return;
     }
-    await this.enqueue(
-      ctx,
-      'job',
-      data,
-      (id, contributor) => formatJobReview(id, data, contributor),
-      '✅ Sent to Eyob for review. Once approved, it will go live in Jobs (and Eyob can post it to the channel).',
+    await this.enqueue(ctx, 'job', data, (id, name, userId) =>
+      formatJobReview(id, data, name, userId),
     );
+  }
+
+  /**
+   * Tells the admin who could not get their contribution through, at most once
+   * an hour for each person, so that somebody can help them.
+   */
+  async reportFailedAttempt(
+    ctx: Context,
+    kind: SubmissionKind,
+    problem = 'the format was not right',
+  ) {
+    const contributor = contributorFrom(ctx.from);
+    if (!ctx.from || !contributor || ctx.from.id === this.adminId) return;
+    const now = Date.now();
+    for (const [id, at] of this.reported) {
+      if (now - at > HOUR) this.reported.delete(id);
+    }
+    if (this.reported.has(ctx.from.id)) return;
+    this.reported.set(ctx.from.id, now);
+    try {
+      await this.bot.telegram.sendMessage(
+        this.adminId,
+        formatFailedAttempt(kind, contributor, ctx.from.id, problem),
+        HTML,
+      );
+    } catch (error) {
+      this.logger.warn(`Attempt not reported: ${errorMessage(error)}`);
+    }
   }
 
   async handleButton(ctx: Context): Promise<boolean> {
@@ -157,6 +193,7 @@ export class SubmissionsService {
         item.kind,
         item.payload,
         item.contributor ?? undefined,
+        item.submitterId ? Number(item.submitterId) : undefined,
       );
       if (!card) continue;
       await this.sendReviewCard(item.id, card);
@@ -167,8 +204,7 @@ export class SubmissionsService {
     ctx: Context,
     kind: SubmissionKind,
     payload: ResourceInput | InterviewQuestionInput | JobInput,
-    formatCard: (id: number, contributor?: string) => string,
-    confirmation: string,
+    formatCard: (id: number, contributor?: string, userId?: number) => string,
   ) {
     const sender = ctx.from?.id ?? 0;
     if (!this.maySubmit(sender)) {
@@ -179,8 +215,8 @@ export class SubmissionsService {
     }
 
     const contributor = contributorFrom(ctx.from) ?? null;
-    const submitterId =
-      kind === 'job' && ctx.from?.id ? BigInt(ctx.from.id) : null;
+    // Kept to tell them when it goes live.
+    const submitterId = ctx.from?.id ? BigInt(ctx.from.id) : null;
     let createdId: number;
     try {
       const created = await this.database.pendingSubmission.create({
@@ -205,7 +241,7 @@ export class SubmissionsService {
     try {
       await this.sendReviewCard(
         createdId,
-        formatCard(createdId, contributor ?? undefined),
+        formatCard(createdId, contributor ?? undefined, ctx.from?.id),
       );
     } catch (error) {
       this.submitted.get(sender)?.pop();
@@ -220,7 +256,10 @@ export class SubmissionsService {
     }
 
     this.expectations.clear(ctx);
-    await ctx.reply(confirmation, mainKeyboard());
+    await ctx.reply(
+      thanksForSubmitting(kind, ctx.from?.first_name),
+      mainKeyboard(),
+    );
   }
 
   private async approve(ctx: Context, id: number) {
@@ -240,6 +279,7 @@ export class SubmissionsService {
           return { status: 'already' as const };
         }
 
+        const submitterId = pending.submitterId;
         if (pending.kind === 'resource') {
           const resource = parseStoredResource(pending.payload);
           if (!resource) {
@@ -257,6 +297,8 @@ export class SubmissionsService {
             status: 'approved' as const,
             createdId: created.id,
             label: 'Resource',
+            kind: 'resource' as const,
+            submitterId,
             summary: resource.title,
             createdResource: created,
             createdJob: undefined,
@@ -275,6 +317,8 @@ export class SubmissionsService {
             status: 'approved' as const,
             createdId: created.id,
             label: 'Interview question',
+            kind: 'interview_question' as const,
+            submitterId,
             summary: question.question,
             createdResource: undefined,
             createdJob: undefined,
@@ -302,6 +346,8 @@ export class SubmissionsService {
             status: 'approved' as const,
             createdId: created.id,
             label: 'Job',
+            kind: 'job' as const,
+            submitterId,
             summary: job.title,
             createdResource: undefined,
             createdJob: created,
@@ -388,6 +434,22 @@ export class SubmissionsService {
         );
       }
 
+      const submitter = Number(result.submitterId ?? 0);
+      // Whoever sent a job gets the longer message below.
+      if (submitter && submitter !== this.adminId && !result.createdJob) {
+        await this.bot.telegram
+          .sendMessage(
+            submitter,
+            thanksForPublished(result.kind, result.summary),
+            HTML,
+          )
+          .catch((error) => {
+            this.logger.warn(
+              `Could not thank the sender of #${id}: ${errorMessage(error)}`,
+            );
+          });
+      }
+
       if (result.createdResource) {
         await this.alerts.notifyNewResource(result.createdResource);
       } else if (result.createdJob) {
@@ -397,8 +459,8 @@ export class SubmissionsService {
           : null;
         if (posterId && posterId !== this.adminId) {
           const posterMsg = createdJob.applyUrl
-            ? `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nApplicants will be directed to your external application link:\n${escapeHtml(createdJob.applyUrl)}\n\nUse /closejob ${createdJob.id} when the position is filled.`
-            : `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${createdJob.id} or /closejob ${createdJob.id} anytime.`;
+            ? `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nApplicants will be directed to your external application link:\n${escapeHtml(createdJob.applyUrl)}\n\nUse /closejob ${createdJob.id} when the position is filled.\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`
+            : `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${createdJob.id} or /closejob ${createdJob.id} anytime.\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`;
           await this.bot.telegram
             .sendMessage(posterId, posterMsg, HTML)
             .catch((error) => {
@@ -457,18 +519,25 @@ export class SubmissionsService {
     kind: string,
     payload: unknown,
     contributor?: string,
+    userId?: number,
   ): string | undefined {
     if (kind === 'resource') {
       const parsed = parseStoredResource(payload);
-      return parsed ? formatResourceReview(id, parsed, contributor) : undefined;
+      return parsed
+        ? formatResourceReview(id, parsed, contributor, userId)
+        : undefined;
     }
     if (kind === 'interview_question') {
       const parsed = parseStoredQuestion(payload);
-      return parsed ? formatQuestionReview(id, parsed, contributor) : undefined;
+      return parsed
+        ? formatQuestionReview(id, parsed, contributor, userId)
+        : undefined;
     }
     if (kind === 'job') {
       const parsed = parseStoredJob(payload);
-      return parsed ? formatJobReview(id, parsed, contributor) : undefined;
+      return parsed
+        ? formatJobReview(id, parsed, contributor, userId)
+        : undefined;
     }
     return undefined;
   }

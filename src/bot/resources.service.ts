@@ -346,6 +346,7 @@ export class ResourcesService {
     const parsed = parseResourceInput(raw);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
+      await this.submissions.reportFailedAttempt(ctx, 'resource');
       return;
     }
     if (!this.questions.isAdmin(ctx)) {
