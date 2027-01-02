@@ -18,7 +18,7 @@ const THING: Record<SubmissionKind, { name: string; place: string }> = {
   resource: { name: 'resource', place: 'Resources' },
   interview_question: {
     name: 'interview question',
-    place: 'the daily Interview Questions',
+    place: 'the Daily Questions',
   },
   job: { name: 'job', place: 'Jobs' },
 };

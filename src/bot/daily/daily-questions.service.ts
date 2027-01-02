@@ -391,7 +391,7 @@ export class DailyQuestionsService implements OnModuleInit, OnModuleDestroy {
     const at = questions.findIndex(({ id }) => id === questionId);
     if (at < 0) {
       await ctx.answerCbQuery(
-        'This question has closed. Open Interview Questions for the ones of today.',
+        'This question has closed. Open Daily Questions for the ones of today.',
         { show_alert: true },
       );
       return;
