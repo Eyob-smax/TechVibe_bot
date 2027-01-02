@@ -85,8 +85,48 @@ model InterviewQuestion {
   correctOptionId Int
   explanation     String?
   createdAt       DateTime @default(now())
+  /// Place in src/bot/daily/questions.ts; empty for one added by hand.
+  position        Int?     @unique
+  topic           String?
+  /// Where the question was published.
+  source          String?
+  /// The day it was one of the daily questions, like 2027-01-02.
+  askedOn         String?
 
   @@index([createdAt])
+  @@index([askedOn])
+}
+
+/// Someone who plays the daily interview questions. Days are in Addis Ababa.
+model QuizPlayer {
+  userId     BigInt   @id
+  name       String
+  showName   Boolean  @default(true)
+  /// Days finished in a row, as of lastDay.
+  streak     Int      @default(0)
+  bestStreak Int      @default(0)
+  lastDay    String?
+  /// The day a missed day was last forgiven.
+  savedOn    String?
+  lastPlayed String?
+  /// The hour of the reminder; empty means none.
+  remindHour Int?     @default(18)
+  remindedOn String?
+  lastCallOn String?
+  createdAt  DateTime @default(now())
+}
+
+/// One answer to a daily question. Each can be answered once.
+model QuizAnswer {
+  userId     BigInt
+  questionId Int
+  day        String
+  choice     Int
+  correct    Boolean
+  createdAt  DateTime @default(now())
+
+  @@id([userId, questionId])
+  @@index([day])
 }
 
 /// A subscriber's personal invite link used to unlock gated features.

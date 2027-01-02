@@ -413,10 +413,6 @@ export type BotSubscriberCreatejobTopicsInput = {
   set: string[]
 }
 
-export type BoolFieldUpdateOperationsInput = {
-  set?: boolean
-}
-
 export type BotSubscriberUpdatejobTopicsInput = {
   set?: string[]
   push?: string | string[]

@@ -29,11 +29,13 @@ export type AggregateInterviewQuestion = {
 export type InterviewQuestionAvgAggregateOutputType = {
   id: number | null
   correctOptionId: number | null
+  position: number | null
 }
 
 export type InterviewQuestionSumAggregateOutputType = {
   id: number | null
   correctOptionId: number | null
+  position: number | null
 }
 
 export type InterviewQuestionMinAggregateOutputType = {
@@ -42,6 +44,10 @@ export type InterviewQuestionMinAggregateOutputType = {
   correctOptionId: number | null
   explanation: string | null
   createdAt: Date | null
+  position: number | null
+  topic: string | null
+  source: string | null
+  askedOn: string | null
 }
 
 export type InterviewQuestionMaxAggregateOutputType = {
@@ -50,6 +56,10 @@ export type InterviewQuestionMaxAggregateOutputType = {
   correctOptionId: number | null
   explanation: string | null
   createdAt: Date | null
+  position: number | null
+  topic: string | null
+  source: string | null
+  askedOn: string | null
 }
 
 export type InterviewQuestionCountAggregateOutputType = {
@@ -59,6 +69,10 @@ export type InterviewQuestionCountAggregateOutputType = {
   correctOptionId: number
   explanation: number
   createdAt: number
+  position: number
+  topic: number
+  source: number
+  askedOn: number
   _all: number
 }
 
@@ -66,11 +80,13 @@ export type InterviewQuestionCountAggregateOutputType = {
 export type InterviewQuestionAvgAggregateInputType = {
   id?: true
   correctOptionId?: true
+  position?: true
 }
 
 export type InterviewQuestionSumAggregateInputType = {
   id?: true
   correctOptionId?: true
+  position?: true
 }
 
 export type InterviewQuestionMinAggregateInputType = {
@@ -79,6 +95,10 @@ export type InterviewQuestionMinAggregateInputType = {
   correctOptionId?: true
   explanation?: true
   createdAt?: true
+  position?: true
+  topic?: true
+  source?: true
+  askedOn?: true
 }
 
 export type InterviewQuestionMaxAggregateInputType = {
@@ -87,6 +107,10 @@ export type InterviewQuestionMaxAggregateInputType = {
   correctOptionId?: true
   explanation?: true
   createdAt?: true
+  position?: true
+  topic?: true
+  source?: true
+  askedOn?: true
 }
 
 export type InterviewQuestionCountAggregateInputType = {
@@ -96,6 +120,10 @@ export type InterviewQuestionCountAggregateInputType = {
   correctOptionId?: true
   explanation?: true
   createdAt?: true
+  position?: true
+  topic?: true
+  source?: true
+  askedOn?: true
   _all?: true
 }
 
@@ -192,6 +220,10 @@ export type InterviewQuestionGroupByOutputType = {
   correctOptionId: number
   explanation: string | null
   createdAt: Date
+  position: number | null
+  topic: string | null
+  source: string | null
+  askedOn: string | null
   _count: InterviewQuestionCountAggregateOutputType | null
   _avg: InterviewQuestionAvgAggregateOutputType | null
   _sum: InterviewQuestionSumAggregateOutputType | null
@@ -224,6 +256,10 @@ export type InterviewQuestionWhereInput = {
   correctOptionId?: Prisma.IntFilter<"InterviewQuestion"> | number
   explanation?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
   createdAt?: Prisma.DateTimeFilter<"InterviewQuestion"> | Date | string
+  position?: Prisma.IntNullableFilter<"InterviewQuestion"> | number | null
+  topic?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
+  source?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
+  askedOn?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
 }
 
 export type InterviewQuestionOrderByWithRelationInput = {
@@ -233,10 +269,15 @@ export type InterviewQuestionOrderByWithRelationInput = {
   correctOptionId?: Prisma.SortOrder
   explanation?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  position?: Prisma.SortOrderInput | Prisma.SortOrder
+  topic?: Prisma.SortOrderInput | Prisma.SortOrder
+  source?: Prisma.SortOrderInput | Prisma.SortOrder
+  askedOn?: Prisma.SortOrderInput | Prisma.SortOrder
 }
 
 export type InterviewQuestionWhereUniqueInput = Prisma.AtLeast<{
   id?: number
+  position?: number
   AND?: Prisma.InterviewQuestionWhereInput | Prisma.InterviewQuestionWhereInput[]
   OR?: Prisma.InterviewQuestionWhereInput[]
   NOT?: Prisma.InterviewQuestionWhereInput | Prisma.InterviewQuestionWhereInput[]
@@ -245,7 +286,10 @@ export type InterviewQuestionWhereUniqueInput = Prisma.AtLeast<{
   correctOptionId?: Prisma.IntFilter<"InterviewQuestion"> | number
   explanation?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
   createdAt?: Prisma.DateTimeFilter<"InterviewQuestion"> | Date | string
-}, "id">
+  topic?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
+  source?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
+  askedOn?: Prisma.StringNullableFilter<"InterviewQuestion"> | string | null
+}, "id" | "position">
 
 export type InterviewQuestionOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -254,6 +298,10 @@ export type InterviewQuestionOrderByWithAggregationInput = {
   correctOptionId?: Prisma.SortOrder
   explanation?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  position?: Prisma.SortOrderInput | Prisma.SortOrder
+  topic?: Prisma.SortOrderInput | Prisma.SortOrder
+  source?: Prisma.SortOrderInput | Prisma.SortOrder
+  askedOn?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.InterviewQuestionCountOrderByAggregateInput
   _avg?: Prisma.InterviewQuestionAvgOrderByAggregateInput
   _max?: Prisma.InterviewQuestionMaxOrderByAggregateInput
@@ -271,6 +319,10 @@ export type InterviewQuestionScalarWhereWithAggregatesInput = {
   correctOptionId?: Prisma.IntWithAggregatesFilter<"InterviewQuestion"> | number
   explanation?: Prisma.StringNullableWithAggregatesFilter<"InterviewQuestion"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"InterviewQuestion"> | Date | string
+  position?: Prisma.IntNullableWithAggregatesFilter<"InterviewQuestion"> | number | null
+  topic?: Prisma.StringNullableWithAggregatesFilter<"InterviewQuestion"> | string | null
+  source?: Prisma.StringNullableWithAggregatesFilter<"InterviewQuestion"> | string | null
+  askedOn?: Prisma.StringNullableWithAggregatesFilter<"InterviewQuestion"> | string | null
 }
 
 export type InterviewQuestionCreateInput = {
@@ -279,6 +331,10 @@ export type InterviewQuestionCreateInput = {
   correctOptionId: number
   explanation?: string | null
   createdAt?: Date | string
+  position?: number | null
+  topic?: string | null
+  source?: string | null
+  askedOn?: string | null
 }
 
 export type InterviewQuestionUncheckedCreateInput = {
@@ -288,6 +344,10 @@ export type InterviewQuestionUncheckedCreateInput = {
   correctOptionId: number
   explanation?: string | null
   createdAt?: Date | string
+  position?: number | null
+  topic?: string | null
+  source?: string | null
+  askedOn?: string | null
 }
 
 export type InterviewQuestionUpdateInput = {
@@ -296,6 +356,10 @@ export type InterviewQuestionUpdateInput = {
   correctOptionId?: Prisma.IntFieldUpdateOperationsInput | number
   explanation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  position?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  topic?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  askedOn?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InterviewQuestionUncheckedUpdateInput = {
@@ -305,6 +369,10 @@ export type InterviewQuestionUncheckedUpdateInput = {
   correctOptionId?: Prisma.IntFieldUpdateOperationsInput | number
   explanation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  position?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  topic?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  askedOn?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InterviewQuestionCreateManyInput = {
@@ -314,6 +382,10 @@ export type InterviewQuestionCreateManyInput = {
   correctOptionId: number
   explanation?: string | null
   createdAt?: Date | string
+  position?: number | null
+  topic?: string | null
+  source?: string | null
+  askedOn?: string | null
 }
 
 export type InterviewQuestionUpdateManyMutationInput = {
@@ -322,6 +394,10 @@ export type InterviewQuestionUpdateManyMutationInput = {
   correctOptionId?: Prisma.IntFieldUpdateOperationsInput | number
   explanation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  position?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  topic?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  askedOn?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InterviewQuestionUncheckedUpdateManyInput = {
@@ -331,6 +407,10 @@ export type InterviewQuestionUncheckedUpdateManyInput = {
   correctOptionId?: Prisma.IntFieldUpdateOperationsInput | number
   explanation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  position?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  topic?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  source?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  askedOn?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type StringNullableListFilter<$PrismaModel = never> = {
@@ -348,11 +428,16 @@ export type InterviewQuestionCountOrderByAggregateInput = {
   correctOptionId?: Prisma.SortOrder
   explanation?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  position?: Prisma.SortOrder
+  topic?: Prisma.SortOrder
+  source?: Prisma.SortOrder
+  askedOn?: Prisma.SortOrder
 }
 
 export type InterviewQuestionAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
   correctOptionId?: Prisma.SortOrder
+  position?: Prisma.SortOrder
 }
 
 export type InterviewQuestionMaxOrderByAggregateInput = {
@@ -361,6 +446,10 @@ export type InterviewQuestionMaxOrderByAggregateInput = {
   correctOptionId?: Prisma.SortOrder
   explanation?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  position?: Prisma.SortOrder
+  topic?: Prisma.SortOrder
+  source?: Prisma.SortOrder
+  askedOn?: Prisma.SortOrder
 }
 
 export type InterviewQuestionMinOrderByAggregateInput = {
@@ -369,11 +458,16 @@ export type InterviewQuestionMinOrderByAggregateInput = {
   correctOptionId?: Prisma.SortOrder
   explanation?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  position?: Prisma.SortOrder
+  topic?: Prisma.SortOrder
+  source?: Prisma.SortOrder
+  askedOn?: Prisma.SortOrder
 }
 
 export type InterviewQuestionSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
   correctOptionId?: Prisma.SortOrder
+  position?: Prisma.SortOrder
 }
 
 export type InterviewQuestionCreateoptionsInput = {
@@ -394,6 +488,10 @@ export type InterviewQuestionSelect<ExtArgs extends runtime.Types.Extensions.Int
   correctOptionId?: boolean
   explanation?: boolean
   createdAt?: boolean
+  position?: boolean
+  topic?: boolean
+  source?: boolean
+  askedOn?: boolean
 }, ExtArgs["result"]["interviewQuestion"]>
 
 export type InterviewQuestionSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -403,6 +501,10 @@ export type InterviewQuestionSelectCreateManyAndReturn<ExtArgs extends runtime.T
   correctOptionId?: boolean
   explanation?: boolean
   createdAt?: boolean
+  position?: boolean
+  topic?: boolean
+  source?: boolean
+  askedOn?: boolean
 }, ExtArgs["result"]["interviewQuestion"]>
 
 export type InterviewQuestionSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -412,6 +514,10 @@ export type InterviewQuestionSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   correctOptionId?: boolean
   explanation?: boolean
   createdAt?: boolean
+  position?: boolean
+  topic?: boolean
+  source?: boolean
+  askedOn?: boolean
 }, ExtArgs["result"]["interviewQuestion"]>
 
 export type InterviewQuestionSelectScalar = {
@@ -421,9 +527,13 @@ export type InterviewQuestionSelectScalar = {
   correctOptionId?: boolean
   explanation?: boolean
   createdAt?: boolean
+  position?: boolean
+  topic?: boolean
+  source?: boolean
+  askedOn?: boolean
 }
 
-export type InterviewQuestionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "question" | "options" | "correctOptionId" | "explanation" | "createdAt", ExtArgs["result"]["interviewQuestion"]>
+export type InterviewQuestionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "question" | "options" | "correctOptionId" | "explanation" | "createdAt" | "position" | "topic" | "source" | "askedOn", ExtArgs["result"]["interviewQuestion"]>
 
 export type $InterviewQuestionPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "InterviewQuestion"
@@ -435,6 +545,19 @@ export type $InterviewQuestionPayload<ExtArgs extends runtime.Types.Extensions.I
     correctOptionId: number
     explanation: string | null
     createdAt: Date
+    /**
+     * Place in src/bot/daily/questions.ts; empty for one added by hand.
+     */
+    position: number | null
+    topic: string | null
+    /**
+     * Where the question was published.
+     */
+    source: string | null
+    /**
+     * The day it was one of the daily questions, like 2027-01-02.
+     */
+    askedOn: string | null
   }, ExtArgs["result"]["interviewQuestion"]>
   composites: {}
 }
@@ -864,6 +987,10 @@ export interface InterviewQuestionFieldRefs {
   readonly correctOptionId: Prisma.FieldRef<"InterviewQuestion", 'Int'>
   readonly explanation: Prisma.FieldRef<"InterviewQuestion", 'String'>
   readonly createdAt: Prisma.FieldRef<"InterviewQuestion", 'DateTime'>
+  readonly position: Prisma.FieldRef<"InterviewQuestion", 'Int'>
+  readonly topic: Prisma.FieldRef<"InterviewQuestion", 'String'>
+  readonly source: Prisma.FieldRef<"InterviewQuestion", 'String'>
+  readonly askedOn: Prisma.FieldRef<"InterviewQuestion", 'String'>
 }
     
 

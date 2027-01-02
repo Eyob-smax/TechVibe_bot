@@ -80,6 +80,16 @@ export type Resource = Prisma.ResourceModel
  */
 export type InterviewQuestion = Prisma.InterviewQuestionModel
 /**
+ * Model QuizPlayer
+ * Someone who plays the daily interview questions. Days are in Addis Ababa.
+ */
+export type QuizPlayer = Prisma.QuizPlayerModel
+/**
+ * Model QuizAnswer
+ * One answer to a daily question. Each can be answered once.
+ */
+export type QuizAnswer = Prisma.QuizAnswerModel
+/**
  * Model Referral
  * A subscriber's personal invite link used to unlock gated features.
  */
