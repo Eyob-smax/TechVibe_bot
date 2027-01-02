@@ -1,6 +1,7 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
 import { bookmarkButtonLabel, pairRows } from './bookmarks-format.js';
+import { postedLive, postedWhen } from './dates.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 
 export const RESOURCE_CATEGORIES = {
@@ -18,6 +19,7 @@ export interface ResourceItem {
   title: string;
   url: string | null;
   note: string | null;
+  createdAt?: Date;
 }
 
 export interface ResourceInput {
@@ -84,16 +86,6 @@ export function parseResourceInput(
   }
 
   const title = parts[1];
-  if (!title) {
-    return { ok: false, error: 'Title cannot be empty.' };
-  }
-  if (title.length > MAX_TITLE_LENGTH) {
-    return {
-      ok: false,
-      error: `Title is too long (${title.length}/${MAX_TITLE_LENGTH} chars).`,
-    };
-  }
-
   let url: string | undefined;
   let note: string | undefined;
   if (parts.length === 3) {
@@ -113,6 +105,26 @@ export function parseResourceInput(
     note = parts.slice(3).join(' | ').trim() || undefined;
   }
 
+  return checkResource({ category, title, url, note });
+}
+
+export function checkResource(
+  data: ResourceInput,
+): { ok: true; data: ResourceInput } | { ok: false; error: string } {
+  const { category, title, url, note } = data;
+  if (!title) {
+    return { ok: false, error: 'Title cannot be empty.' };
+  }
+  if (title.length > MAX_TITLE_LENGTH) {
+    return {
+      ok: false,
+      error: `Title is too long (${title.length}/${MAX_TITLE_LENGTH} chars).`,
+    };
+  }
+
+  if (url && !isHttpUrl(url)) {
+    return { ok: false, error: 'URL must be a valid http(s) link.' };
+  }
   if (note && note.length > MAX_NOTE_LENGTH) {
     return {
       ok: false,
@@ -191,7 +203,10 @@ export function resourceCategoryScreen(
       ? `<a href="${escapeHtml(item.url)}">${escapeHtml(item.title)}</a>`
       : `<b>${escapeHtml(item.title)}</b>`;
     const note = item.note ? ` — ${escapeHtml(item.note)}` : '';
-    return `• ${idPrefix}${title}${note}`;
+    const added = item.createdAt
+      ? `\n🕒 Added: ${postedWhen(item.createdAt)}`
+      : '';
+    return `• ${idPrefix}${title}${note}${added}`;
   });
 
   const pager =
@@ -244,6 +259,9 @@ export function formatChannelResourceTeaser(item: ResourceItem): string {
     '',
     `<b>${escapeHtml(item.title)}</b>`,
     categoryLabel,
+    ...(item.createdAt
+      ? [`🕒 <b>Added:</b> ${postedLive(item.createdAt)}`]
+      : []),
     ...(item.note ? ['', escapeHtml(item.note)] : []),
     '',
     'Open it on the bot to get the link and save it to your reading list!',
@@ -273,6 +291,9 @@ export function formatResourceCard(item: ResourceItem): string {
     RESOURCE_CATEGORIES[item.category as ResourceCategory] ?? '📚 Resource';
   return [
     categoryLabel,
+    ...(item.createdAt
+      ? [`🕒 <b>Added:</b> ${postedWhen(item.createdAt)}`]
+      : []),
     '',
     `<b>${escapeHtml(item.title)}</b>`,
     ...(item.note ? ['', escapeHtml(item.note)] : []),

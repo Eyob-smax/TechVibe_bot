@@ -1,10 +1,11 @@
 import { findSecret } from './post-rules.js';
+import { postedWhen } from './dates.js';
 import { escapeHtml } from './post-text.js';
 import {
   InterviewQuestionInput,
   validateQuestion,
 } from './interview-question.js';
-import { JobInput, parseJobInput } from './jobs-format.js';
+import { JobInput, checkJob } from './jobs-format.js';
 import {
   normalizeCategory,
   RESOURCE_CATEGORIES,
@@ -155,6 +156,9 @@ export function formatJobReview(
       ? [`<b>Compensation:</b> ${escapeHtml(data.compensation)}`]
       : []),
     ...(data.deadline ? [`<b>Deadline:</b> ${escapeHtml(data.deadline)}`] : []),
+    ...(data.postedAt
+      ? [`<b>Posted:</b> ${postedWhen(new Date(data.postedAt))}`]
+      : []),
     ...(data.applyUrl
       ? [`<b>Apply link:</b> ${escapeHtml(data.applyUrl)}`]
       : []),
@@ -226,16 +230,18 @@ export function parseStoredJob(payload: unknown): JobInput | undefined {
   ) {
     return;
   }
-  const applyUrl =
-    typeof record.applyUrl === 'string' ? record.applyUrl.trim() : '';
-  const parts = [
-    record.title,
-    record.location,
-    record.details,
-    typeof record.compensation === 'string' ? record.compensation : '',
-    typeof record.deadline === 'string' ? record.deadline : '',
-    ...(applyUrl ? [applyUrl] : []),
-  ];
-  const parsed = parseJobInput(parts.join(' | '));
-  return parsed.ok ? parsed.data : undefined;
+  const optional = (key: string) => {
+    const value = record[key];
+    return typeof value === 'string' ? value.trim() || undefined : undefined;
+  };
+  const checked = checkJob({
+    title: record.title,
+    location: record.location,
+    details: record.details,
+    compensation: optional('compensation'),
+    deadline: optional('deadline'),
+    applyUrl: optional('applyUrl'),
+    postedAt: optional('postedAt'),
+  });
+  return checked.ok ? checked.data : undefined;
 }
