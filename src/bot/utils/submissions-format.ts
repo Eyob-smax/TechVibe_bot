@@ -1,5 +1,5 @@
 import { findSecret } from './post-rules.js';
-import { escapeHtml } from './post-text.js';
+import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 import {
   InterviewQuestionInput,
   validateQuestion,
@@ -12,6 +12,53 @@ import {
 } from './resources-format.js';
 
 export type SubmissionKind = 'resource' | 'interview_question' | 'job';
+
+const THING: Record<SubmissionKind, { name: string; place: string }> = {
+  resource: { name: 'resource', place: 'Resources' },
+  interview_question: {
+    name: 'interview question',
+    place: 'Interview Questions',
+  },
+  job: { name: 'job', place: 'Jobs' },
+};
+
+/** Who it is, as a link to them, since not everyone has a username. */
+export function contributorLink(name: string, userId?: number): string {
+  const shown = escapeHtml(name);
+  if (!userId) return shown;
+  const link = `<a href="tg://user?id=${userId}">${shown}</a>`;
+  return name.startsWith('@') ? link : `${link} (no username)`;
+}
+
+/** Plain text, sent as soon as something arrives. */
+export function thanksForSubmitting(
+  kind: SubmissionKind,
+  firstName?: string,
+): string {
+  const { name, place } = THING[kind];
+  const person = firstName?.trim().slice(0, 64);
+  return [
+    `🙏 Thank you${person ? `, ${person}` : ''}! You are contributing to the ${CHANNEL_MENTION} community.`,
+    '',
+    `✅ Sent to Eyob for review, with your name. Once approved, your ${name} will appear in ${place}, and I will tell you.`,
+  ].join('\n');
+}
+
+/** HTML, sent when it goes live. */
+export function thanksForPublished(kind: SubmissionKind, title: string) {
+  const { name, place } = THING[kind];
+  return `🎉 Your ${name} is now live in ${place}:\n\n<b>${escapeHtml(title)}</b>\n\nThank you for helping the ${CHANNEL_MENTION} community 💚`;
+}
+
+/** For the admin, when something could not be sent. Never what was in it. */
+export function formatFailedAttempt(
+  kind: SubmissionKind,
+  contributor: string,
+  userId: number,
+  problem: string,
+): string {
+  return `⚠️ ${contributorLink(contributor, userId)} tried to send ${kind === 'interview_question' ? 'an' : 'a'} ${THING[kind].name}, but ${problem}. I told them how to fix it.`;
+}
 
 export function findResourceSecret(data: ResourceInput): string | undefined {
   return findSecret(
@@ -48,11 +95,14 @@ export function formatResourceReview(
   id: number,
   data: ResourceInput,
   contributor?: string,
+  userId?: number,
 ): string {
   const lines = [
     `📥 <b>Resource submission #${id}</b>`,
     '',
-    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
+    ...(contributor
+      ? [`<b>From:</b> ${contributorLink(contributor, userId)}`]
+      : []),
     `<b>Category:</b> ${RESOURCE_CATEGORIES[data.category]}`,
     `<b>Title:</b> ${escapeHtml(data.title)}`,
     ...(data.url ? [`<b>URL:</b> ${escapeHtml(data.url)}`] : []),
@@ -65,6 +115,7 @@ export function formatQuestionReview(
   id: number,
   data: InterviewQuestionInput,
   contributor?: string,
+  userId?: number,
 ): string {
   const options = data.options.map(
     (option, index) =>
@@ -73,7 +124,9 @@ export function formatQuestionReview(
   const lines = [
     `📥 <b>Interview question submission #${id}</b>`,
     '',
-    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
+    ...(contributor
+      ? [`<b>From:</b> ${contributorLink(contributor, userId)}`]
+      : []),
     `<b>Q:</b> ${escapeHtml(data.question)}`,
     '',
     ...options,
@@ -88,11 +141,14 @@ export function formatJobReview(
   id: number,
   data: JobInput,
   contributor?: string,
+  userId?: number,
 ): string {
   const lines = [
     `📥 <b>Job submission #${id}</b> (${data.applyUrl ? '🔗 External link' : '💼 Direct hiring — CV in bot'})`,
     '',
-    ...(contributor ? [`<b>From:</b> ${escapeHtml(contributor)}`] : []),
+    ...(contributor
+      ? [`<b>From:</b> ${contributorLink(contributor, userId)}`]
+      : []),
     `<b>Title:</b> ${escapeHtml(data.title)}`,
     `<b>Location:</b> ${escapeHtml(data.location)}`,
     ...(data.compensation
