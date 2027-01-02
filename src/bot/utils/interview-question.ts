@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-export const FREE_PREVIEW_COUNT = 3;
 export const REQUIRED_INVITES = 2;
 
 const MAX_QUESTION_LENGTH = 300;

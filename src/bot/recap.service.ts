@@ -129,8 +129,9 @@ export class RecapService implements OnModuleInit, OnModuleDestroy {
         take: 8,
         select: { title: true, url: true, category: true },
       }),
+      // Only the ones people added: a month's set is loaded all at once.
       this.database.interviewQuestion.count({
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: since }, position: null },
       }),
     ]);
 

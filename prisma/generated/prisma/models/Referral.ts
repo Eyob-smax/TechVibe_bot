@@ -342,14 +342,6 @@ export type ReferralScalarRelationFilter = {
   isNot?: Prisma.ReferralWhereInput
 }
 
-export type BigIntFieldUpdateOperationsInput = {
-  set?: bigint | number
-  increment?: bigint | number
-  decrement?: bigint | number
-  multiply?: bigint | number
-  divide?: bigint | number
-}
-
 export type ReferralCreateNestedOneWithoutJoinsInput = {
   create?: Prisma.XOR<Prisma.ReferralCreateWithoutJoinsInput, Prisma.ReferralUncheckedCreateWithoutJoinsInput>
   connectOrCreate?: Prisma.ReferralCreateOrConnectWithoutJoinsInput

@@ -18,7 +18,7 @@ const THING: Record<SubmissionKind, { name: string; place: string }> = {
   resource: { name: 'resource', place: 'Resources' },
   interview_question: {
     name: 'interview question',
-    place: 'Interview Questions',
+    place: 'the daily Interview Questions',
   },
   job: { name: 'job', place: 'Jobs' },
 };
@@ -48,7 +48,11 @@ export function thanksForSubmitting(
 /** HTML, sent when it goes live. */
 export function thanksForPublished(kind: SubmissionKind, title: string) {
   const { name, place } = THING[kind];
-  return `🎉 Your ${name} is now live in ${place}:\n\n<b>${escapeHtml(title)}</b>\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`;
+  const news =
+    kind === 'interview_question'
+      ? 'is approved and will be one of the daily questions soon'
+      : `is now live in ${place}`;
+  return `🎉 Your ${name} ${news}:\n\n<b>${escapeHtml(title)}</b>\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`;
 }
 
 /** For the admin, when something could not be sent. Never what was in it. */

@@ -83,7 +83,7 @@ describe('stats helpers', () => {
     expect(html).toContain(
       'Referrals: <b>3</b> links, <b>4</b> friends, <b>1</b> unlocked',
     );
-    expect(html).toContain('Quiz polls played: <b>12</b>');
+    expect(html).toContain('Daily questions answered: <b>12</b>');
     expect(html).toContain('kubernetes (4)');
     expect(html).toContain(
       '<b>@abebe_dev</b> — 3 approved (1 resource, 2 quizzes)',

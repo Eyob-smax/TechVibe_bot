@@ -14,6 +14,7 @@ import { SubmissionsService } from './submissions.service.js';
 import { JoinLinksService } from './join-links.service.js';
 import { AlertsService } from './alerts.service.js';
 import { CommunityService } from './community.service.js';
+import { DailyQuestionsService } from './daily/daily-questions.service.js';
 import { ContributeFormService } from './contribute-form.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
@@ -57,6 +58,7 @@ export class MenuService {
     private readonly joinLinks: JoinLinksService,
     private readonly alerts: AlertsService,
     private readonly community: CommunityService,
+    private readonly daily: DailyQuestionsService,
     private readonly forms: ContributeFormService,
   ) {}
 
@@ -129,8 +131,8 @@ export class MenuService {
     else if (payload === 'experience') await this.portfolio.sendExperience(ctx);
     else if (payload === 'resume') await this.portfolio.sendResume(ctx);
     else if (payload === 'resources') await this.resources.sendHome(ctx);
-    else if (payload === 'questions')
-      await this.interviewQuestions.sendHome(ctx);
+    else if (payload === 'questions' || payload === 'daily')
+      await this.daily.sendHome(ctx);
     else if (payload === 'jobs') await this.jobs.sendHome(ctx);
     else if (payload === 'saved') await this.bookmarks.sendSaved(ctx);
     else if (payload === 'recap') await this.recap.sendRecap(ctx);
@@ -164,7 +166,7 @@ export class MenuService {
         return this.resources.sendHome(ctx);
       case MENU.questions:
         this.stats.trackFrom(ctx, 'feature', 'questions');
-        return this.interviewQuestions.sendHome(ctx);
+        return this.daily.sendHome(ctx);
       case MENU.posts:
         this.stats.trackFrom(ctx, 'feature', 'posts');
         return this.sendPosts(ctx);

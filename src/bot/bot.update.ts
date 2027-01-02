@@ -38,6 +38,7 @@ import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
 import { AlertsService } from './alerts.service.js';
 import { CommunityService } from './community.service.js';
+import { DailyQuestionsService } from './daily/daily-questions.service.js';
 import { ContributeFormService } from './contribute-form.service.js';
 import { articleBookmarkButtons } from './utils/bookmarks-format.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
@@ -115,6 +116,7 @@ export class BotUpdate {
     private readonly alerts: AlertsService,
     private readonly forms: ContributeFormService,
     private readonly community: CommunityService,
+    private readonly daily: DailyQuestionsService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -194,6 +196,7 @@ export class BotUpdate {
     if (await this.forms.handleButton(ctx)) return;
     if (await this.community.handleButton(ctx)) return;
     if (await this.resources.handleButton(ctx)) return;
+    if (await this.daily.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.submissions.handleButton(ctx)) return;
     if (await this.jobs.handleButton(ctx)) return;
@@ -285,6 +288,16 @@ export class BotUpdate {
   @Command('alerts')
   async onAlerts(@Ctx() ctx: Context) {
     if (isPrivate(ctx)) await this.alerts.sendChoices(ctx);
+  }
+
+  @Command('daily')
+  async onDaily(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.daily.sendHome(ctx);
+  }
+
+  @Command('leaderboard')
+  async onLeaderboard(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.daily.sendLeaderboard(ctx);
   }
 
   @Command('community')
@@ -457,7 +470,7 @@ export class BotUpdate {
   async onHelp(@Ctx() ctx: Context) {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
-      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/applications shows the jobs you sent your CV to.\n/alerts chooses which new jobs I tell you about.\n/community shows who is here and who contributes.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/applications shows the jobs you sent your CV to.\n/alerts chooses which new jobs I tell you about.\n/community shows who is here and who contributes.\n/daily opens the interview questions of today.\n/leaderboard shows who knows the most.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
       isPrivate(ctx) ? mainKeyboard(this.questions.isAdmin(ctx)) : undefined,
     );
   }

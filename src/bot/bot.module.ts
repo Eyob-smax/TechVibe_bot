@@ -27,6 +27,7 @@ import { AlertsService } from './alerts.service.js';
 import { PageReaderService } from './page-reader.service.js';
 import { ContributeFormService } from './contribute-form.service.js';
 import { CommunityService } from './community.service.js';
+import { DailyQuestionsService } from './daily/daily-questions.service.js';
 import { JobDeadlinesService } from './job-deadlines.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
@@ -62,6 +63,7 @@ import { AiModule } from '../ai/ai.module.js';
     PageReaderService,
     ContributeFormService,
     CommunityService,
+    DailyQuestionsService,
     JobDeadlinesService,
     BotUpdate,
   ],

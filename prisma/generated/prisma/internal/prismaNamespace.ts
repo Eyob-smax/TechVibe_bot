@@ -392,6 +392,8 @@ export const ModelName = {
   ChannelJoin: 'ChannelJoin',
   Resource: 'Resource',
   InterviewQuestion: 'InterviewQuestion',
+  QuizPlayer: 'QuizPlayer',
+  QuizAnswer: 'QuizAnswer',
   Referral: 'Referral',
   ReferralJoin: 'ReferralJoin',
   PendingSubmission: 'PendingSubmission',
@@ -417,7 +419,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap" | "botSubscriber" | "monthlyThanks"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "quizPlayer" | "quizAnswer" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap" | "botSubscriber" | "monthlyThanks"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1010,6 +1012,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.InterviewQuestionCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.InterviewQuestionCountAggregateOutputType> | number
+        }
+      }
+    }
+    QuizPlayer: {
+      payload: Prisma.$QuizPlayerPayload<ExtArgs>
+      fields: Prisma.QuizPlayerFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.QuizPlayerFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.QuizPlayerFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        findFirst: {
+          args: Prisma.QuizPlayerFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.QuizPlayerFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        findMany: {
+          args: Prisma.QuizPlayerFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>[]
+        }
+        create: {
+          args: Prisma.QuizPlayerCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        createMany: {
+          args: Prisma.QuizPlayerCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.QuizPlayerCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>[]
+        }
+        delete: {
+          args: Prisma.QuizPlayerDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        update: {
+          args: Prisma.QuizPlayerUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        deleteMany: {
+          args: Prisma.QuizPlayerDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.QuizPlayerUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.QuizPlayerUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>[]
+        }
+        upsert: {
+          args: Prisma.QuizPlayerUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizPlayerPayload>
+        }
+        aggregate: {
+          args: Prisma.QuizPlayerAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateQuizPlayer>
+        }
+        groupBy: {
+          args: Prisma.QuizPlayerGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.QuizPlayerGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.QuizPlayerCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.QuizPlayerCountAggregateOutputType> | number
+        }
+      }
+    }
+    QuizAnswer: {
+      payload: Prisma.$QuizAnswerPayload<ExtArgs>
+      fields: Prisma.QuizAnswerFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.QuizAnswerFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.QuizAnswerFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        findFirst: {
+          args: Prisma.QuizAnswerFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.QuizAnswerFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        findMany: {
+          args: Prisma.QuizAnswerFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>[]
+        }
+        create: {
+          args: Prisma.QuizAnswerCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        createMany: {
+          args: Prisma.QuizAnswerCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.QuizAnswerCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>[]
+        }
+        delete: {
+          args: Prisma.QuizAnswerDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        update: {
+          args: Prisma.QuizAnswerUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        deleteMany: {
+          args: Prisma.QuizAnswerDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.QuizAnswerUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.QuizAnswerUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>[]
+        }
+        upsert: {
+          args: Prisma.QuizAnswerUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$QuizAnswerPayload>
+        }
+        aggregate: {
+          args: Prisma.QuizAnswerAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateQuizAnswer>
+        }
+        groupBy: {
+          args: Prisma.QuizAnswerGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.QuizAnswerGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.QuizAnswerCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.QuizAnswerCountAggregateOutputType> | number
         }
       }
     }
@@ -1870,10 +2020,44 @@ export const InterviewQuestionScalarFieldEnum = {
   options: 'options',
   correctOptionId: 'correctOptionId',
   explanation: 'explanation',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  position: 'position',
+  topic: 'topic',
+  source: 'source',
+  askedOn: 'askedOn'
 } as const
 
 export type InterviewQuestionScalarFieldEnum = (typeof InterviewQuestionScalarFieldEnum)[keyof typeof InterviewQuestionScalarFieldEnum]
+
+
+export const QuizPlayerScalarFieldEnum = {
+  userId: 'userId',
+  name: 'name',
+  showName: 'showName',
+  streak: 'streak',
+  bestStreak: 'bestStreak',
+  lastDay: 'lastDay',
+  savedOn: 'savedOn',
+  lastPlayed: 'lastPlayed',
+  remindHour: 'remindHour',
+  remindedOn: 'remindedOn',
+  lastCallOn: 'lastCallOn',
+  createdAt: 'createdAt'
+} as const
+
+export type QuizPlayerScalarFieldEnum = (typeof QuizPlayerScalarFieldEnum)[keyof typeof QuizPlayerScalarFieldEnum]
+
+
+export const QuizAnswerScalarFieldEnum = {
+  userId: 'userId',
+  questionId: 'questionId',
+  day: 'day',
+  choice: 'choice',
+  correct: 'correct',
+  createdAt: 'createdAt'
+} as const
+
+export type QuizAnswerScalarFieldEnum = (typeof QuizAnswerScalarFieldEnum)[keyof typeof QuizAnswerScalarFieldEnum]
 
 
 export const ReferralScalarFieldEnum = {
@@ -2108,6 +2292,13 @@ export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaMod
 
 
 /**
+ * Reference to a field of type 'Boolean'
+ */
+export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
+    
+
+
+/**
  * Reference to a field of type 'Json'
  */
 export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
@@ -2118,13 +2309,6 @@ export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'J
  * Reference to a field of type 'QueryMode'
  */
 export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
-    
-
-
-/**
- * Reference to a field of type 'Boolean'
- */
-export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 
@@ -2244,6 +2428,8 @@ export type GlobalOmitConfig = {
   channelJoin?: Prisma.ChannelJoinOmit
   resource?: Prisma.ResourceOmit
   interviewQuestion?: Prisma.InterviewQuestionOmit
+  quizPlayer?: Prisma.QuizPlayerOmit
+  quizAnswer?: Prisma.QuizAnswerOmit
   referral?: Prisma.ReferralOmit
   referralJoin?: Prisma.ReferralJoinOmit
   pendingSubmission?: Prisma.PendingSubmissionOmit

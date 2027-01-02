@@ -59,6 +59,8 @@ export const ModelName = {
   ChannelJoin: 'ChannelJoin',
   Resource: 'Resource',
   InterviewQuestion: 'InterviewQuestion',
+  QuizPlayer: 'QuizPlayer',
+  QuizAnswer: 'QuizAnswer',
   Referral: 'Referral',
   ReferralJoin: 'ReferralJoin',
   PendingSubmission: 'PendingSubmission',
@@ -165,10 +167,44 @@ export const InterviewQuestionScalarFieldEnum = {
   options: 'options',
   correctOptionId: 'correctOptionId',
   explanation: 'explanation',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  position: 'position',
+  topic: 'topic',
+  source: 'source',
+  askedOn: 'askedOn'
 } as const
 
 export type InterviewQuestionScalarFieldEnum = (typeof InterviewQuestionScalarFieldEnum)[keyof typeof InterviewQuestionScalarFieldEnum]
+
+
+export const QuizPlayerScalarFieldEnum = {
+  userId: 'userId',
+  name: 'name',
+  showName: 'showName',
+  streak: 'streak',
+  bestStreak: 'bestStreak',
+  lastDay: 'lastDay',
+  savedOn: 'savedOn',
+  lastPlayed: 'lastPlayed',
+  remindHour: 'remindHour',
+  remindedOn: 'remindedOn',
+  lastCallOn: 'lastCallOn',
+  createdAt: 'createdAt'
+} as const
+
+export type QuizPlayerScalarFieldEnum = (typeof QuizPlayerScalarFieldEnum)[keyof typeof QuizPlayerScalarFieldEnum]
+
+
+export const QuizAnswerScalarFieldEnum = {
+  userId: 'userId',
+  questionId: 'questionId',
+  day: 'day',
+  choice: 'choice',
+  correct: 'correct',
+  createdAt: 'createdAt'
+} as const
+
+export type QuizAnswerScalarFieldEnum = (typeof QuizAnswerScalarFieldEnum)[keyof typeof QuizAnswerScalarFieldEnum]
 
 
 export const ReferralScalarFieldEnum = {
