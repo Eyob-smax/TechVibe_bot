@@ -1,5 +1,5 @@
 import { findSecret } from './post-rules.js';
-import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
+import { escapeHtml } from './post-text.js';
 import {
   InterviewQuestionInput,
   validateQuestion,
@@ -38,7 +38,7 @@ export function thanksForSubmitting(
   const { name, place } = THING[kind];
   const person = firstName?.trim().slice(0, 64);
   return [
-    `🙏 Thank you${person ? `, ${person}` : ''}! You are contributing to the ${CHANNEL_MENTION} community.`,
+    `🙏 Thank you${person ? `, ${person}` : ''}! You are helping someone on the other side, and this is for the whole tech community 💚`,
     '',
     `✅ Sent to Eyob for review, with your name. Once approved, your ${name} will appear in ${place}, and I will tell you.`,
   ].join('\n');
@@ -47,7 +47,7 @@ export function thanksForSubmitting(
 /** HTML, sent when it goes live. */
 export function thanksForPublished(kind: SubmissionKind, title: string) {
   const { name, place } = THING[kind];
-  return `🎉 Your ${name} is now live in ${place}:\n\n<b>${escapeHtml(title)}</b>\n\nThank you for helping the ${CHANNEL_MENTION} community 💚`;
+  return `🎉 Your ${name} is now live in ${place}:\n\n<b>${escapeHtml(title)}</b>\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`;
 }
 
 /** For the admin, when something could not be sent. Never what was in it. */

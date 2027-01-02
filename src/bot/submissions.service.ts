@@ -459,8 +459,8 @@ export class SubmissionsService {
           : null;
         if (posterId && posterId !== this.adminId) {
           const posterMsg = createdJob.applyUrl
-            ? `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nApplicants will be directed to your external application link:\n${escapeHtml(createdJob.applyUrl)}\n\nUse /closejob ${createdJob.id} when the position is filled.\n\nThank you for helping the community 💚`
-            : `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${createdJob.id} or /closejob ${createdJob.id} anytime.\n\nThank you for helping the community 💚`;
+            ? `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nApplicants will be directed to your external application link:\n${escapeHtml(createdJob.applyUrl)}\n\nUse /closejob ${createdJob.id} when the position is filled.\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`
+            : `✅ Your job post <b>${escapeHtml(createdJob.title)}</b> (Job #${createdJob.id}) has been approved and is now live in the bot!\n\nNew CV applications will be sent directly to you and Eyob here. Use /applicants ${createdJob.id} or /closejob ${createdJob.id} anytime.\n\nThank you! You are helping someone on the other side, and this is for the whole tech community 💚`;
           await this.bot.telegram
             .sendMessage(posterId, posterMsg, HTML)
             .catch((error) => {

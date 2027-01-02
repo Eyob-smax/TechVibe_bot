@@ -1278,7 +1278,7 @@ try {
         assert.match(userConfirm.text, /Sent to Eyob for review/);
         assert.match(
           userConfirm.text,
-          /Thank you, Abebe! You are contributing/,
+          /Thank you, Abebe! You are helping someone/,
         );
         assert.match(
           reviewCard.text,

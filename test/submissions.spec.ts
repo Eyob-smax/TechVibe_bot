@@ -16,7 +16,9 @@ import {
 describe('thanking contributors', () => {
   it('thanks by name and says what happens next', () => {
     const text = thanksForSubmitting('job', 'Selam');
-    expect(text).toContain('Thank you, Selam! You are contributing');
+    expect(text).toContain(
+      'Thank you, Selam! You are helping someone on the other side',
+    );
     expect(text).toContain('your job will appear in Jobs');
     expect(thanksForSubmitting('resource')).toContain('Thank you!');
   });
