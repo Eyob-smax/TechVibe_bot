@@ -24,7 +24,7 @@ import { QuestionsService } from './questions.service.js';
 import { PortfolioService } from './portfolio/portfolio.service.js';
 import { MenuService } from './menu.service.js';
 import { SubscriptionService } from './subscription.service.js';
-import { MENU, MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
+import { MENU_LABELS, mainKeyboard } from './utils/menu-buttons.js';
 import { BIO, DESCRIPTION } from './utils/profile.js';
 import { JoinLinksService } from './join-links.service.js';
 import { ResourcesService } from './resources.service.js';
@@ -240,12 +240,12 @@ export class BotUpdate {
 
   @Command('projects')
   async onProjects(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.projects);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'projects');
   }
 
   @Command('experience')
   async onExperience(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.experience);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'experience');
   }
 
   @Command('resume')
@@ -255,22 +255,22 @@ export class BotUpdate {
 
   @Command('posts')
   async onPosts(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.posts);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'posts');
   }
 
   @Command('resources')
   async onResources(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.resources);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'resources');
   }
 
   @Command('questions')
   async onQuestions(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.questions);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'questions');
   }
 
   @Command('jobs')
   async onJobs(@Ctx() ctx: Context) {
-    if (isPrivate(ctx)) await this.menu.open(ctx, MENU.jobs);
+    if (isPrivate(ctx)) await this.menu.open(ctx, 'jobs');
   }
 
   @Command('saved')
@@ -448,7 +448,7 @@ export class BotUpdate {
   @Hears(MENU_LABELS)
   async onMenu(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
-    await this.menu.open(ctx, (ctx.message as { text: string }).text);
+    await this.menu.press(ctx, (ctx.message as { text: string }).text);
   }
 
   @Command('ask')

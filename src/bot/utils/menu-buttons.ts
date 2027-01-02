@@ -11,20 +11,58 @@ export const communityBotButton = (username?: string) =>
 
 /** The buttons under the text field. Telegram sends the label as a message. */
 export const MENU = {
-  jobs: 'Jobs',
-  resources: 'Resources',
-  questions: 'Interview Questions',
+  jobs: '💼 Jobs',
+  questions: '🎯 Daily Questions',
+  resources: '📚 Resources',
+  work: "👤 Eyob's Work & CV",
   contribute: '➕ Contribute',
+  more: '☰ More',
+} as const;
+
+/** The screens behind More and Eyob's Work & CV. */
+export const MORE = {
+  ask: '💬 Ask Eyob',
   saved: '🔖 My Saved',
+  articles: '🔎 Find an Article',
+  posts: '📰 Last 5 Posts',
   recap: '🗓 Weekly Recap',
-  articles: 'Find an Article',
-  posts: 'Last 5 Posts',
-  projects: 'Projects',
-  experience: 'Experience & Resume',
-  ask: 'Ask Eyob',
   about: 'ℹ️ About',
   hide: '🔽 Hide Menu',
+  projects: '🚀 Projects',
+  experience: '💼 Experience',
 } as const;
+
+export type MenuScreen = keyof typeof MENU | keyof typeof MORE;
+
+/** Labels of the longer keyboard many people still have on their phone. */
+const OLD_LABELS: Record<string, MenuScreen> = {
+  Jobs: 'jobs',
+  Resources: 'resources',
+  'Interview Questions': 'questions',
+  '🔖 My Saved': 'saved',
+  '🗓 Weekly Recap': 'recap',
+  'Find an Article': 'articles',
+  'Last 5 Posts': 'posts',
+  Projects: 'projects',
+  'Experience & Resume': 'experience',
+  'Ask Eyob': 'ask',
+  'ℹ️ About': 'about',
+  '🔽 Hide Menu': 'hide',
+};
+
+export const isMenuScreen = (name: string): name is MenuScreen =>
+  Object.hasOwn(MENU, name) || Object.hasOwn(MORE, name);
+
+/** The screen a label opens, and whether it came from the old keyboard. */
+export function screenOf(
+  label: string,
+): { screen: MenuScreen; old: boolean } | undefined {
+  const current = Object.entries(MENU).find(([, text]) => text === label);
+  if (current) return { screen: current[0] as MenuScreen, old: false };
+  return Object.hasOwn(OLD_LABELS, label)
+    ? { screen: OLD_LABELS[label], old: true }
+    : undefined;
+}
 
 export const CONTRIBUTE_MENU = {
   submitJob: '💼 Submit a Job',
@@ -37,6 +75,7 @@ export const ADMIN_MENU = {
   panel: '🛡️ Admin Panel',
   stats: '📊 Bot Stats',
   pending: '📋 Pending Queue',
+  recap: '🗓 Weekly Recap',
   links: '🔗 Join Links',
   postJob: '💼 Post a Job',
   applicants: '👥 Applicants',
@@ -45,6 +84,7 @@ export const ADMIN_MENU = {
 
 export const MENU_LABELS: string[] = [
   ...Object.values(MENU),
+  ...Object.keys(OLD_LABELS),
   ...Object.values(CONTRIBUTE_MENU),
   ...Object.values(ADMIN_MENU),
 ];
@@ -63,27 +103,44 @@ export const TOPICS = [
 
 export const mainKeyboard = (isAdmin = false) =>
   Markup.keyboard([
-    ...(isAdmin ? [[ADMIN_MENU.panel, ADMIN_MENU.stats]] : []),
-    [MENU.jobs, MENU.resources],
-    [MENU.questions, MENU.contribute],
-    [MENU.saved, MENU.recap],
-    [MENU.articles, MENU.posts],
-    [MENU.projects, MENU.experience],
-    [MENU.ask, MENU.about],
-    [MENU.hide],
+    ...(isAdmin ? [[ADMIN_MENU.panel]] : []),
+    [MENU.jobs, MENU.questions],
+    [MENU.resources, MENU.work],
+    [MENU.contribute, MENU.more],
   ]).resize();
+
+const go = (screen: keyof typeof MORE) =>
+  Markup.button.callback(MORE[screen], `menu:go:${screen}`);
+
+export const moreButtons = () =>
+  Markup.inlineKeyboard([
+    [go('ask'), go('saved')],
+    [go('articles'), go('posts')],
+    [go('recap'), Markup.button.callback('🏆 Leaderboard', 'dq:top:week')],
+    [
+      Markup.button.callback('🔔 Job alerts', 'pref:open'),
+      Markup.button.callback('📄 My applications', 'app:mine'),
+    ],
+    [Markup.button.callback('👥 Community', 'menu:community'), go('about')],
+    [go('hide')],
+  ]);
+
+export const workButtons = () =>
+  Markup.inlineKeyboard([
+    [go('projects'), go('experience')],
+    [Markup.button.callback('📄 Resume (PDF)', 'menu:resume')],
+  ]);
 
 export const contributeKeyboard = () =>
   Markup.keyboard([
     [CONTRIBUTE_MENU.submitJob, CONTRIBUTE_MENU.addResource],
-    [CONTRIBUTE_MENU.addQuiz, MENU.ask],
-    [CONTRIBUTE_MENU.back],
+    [CONTRIBUTE_MENU.addQuiz, CONTRIBUTE_MENU.back],
   ]).resize();
 
 export const adminKeyboard = () =>
   Markup.keyboard([
     [ADMIN_MENU.stats, ADMIN_MENU.pending],
-    [MENU.recap, ADMIN_MENU.links],
+    [ADMIN_MENU.recap, ADMIN_MENU.links],
     [ADMIN_MENU.postJob, ADMIN_MENU.applicants],
     [CONTRIBUTE_MENU.addResource, CONTRIBUTE_MENU.addQuiz],
     [ADMIN_MENU.alerts, CONTRIBUTE_MENU.back],
