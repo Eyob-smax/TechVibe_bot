@@ -67,7 +67,8 @@ export const ModelName = {
   JobApplication: 'JobApplication',
   Bookmark: 'Bookmark',
   WeeklyRecap: 'WeeklyRecap',
-  BotSubscriber: 'BotSubscriber'
+  BotSubscriber: 'BotSubscriber',
+  MonthlyThanks: 'MonthlyThanks'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -221,6 +222,9 @@ export const JobScalarFieldEnum = {
   details: 'details',
   deadline: 'deadline',
   applyUrl: 'applyUrl',
+  postedAt: 'postedAt',
+  remindedAt: 'remindedAt',
+  askedAt: 'askedAt',
   status: 'status',
   channelMessageId: 'channelMessageId',
   postedById: 'postedById',
@@ -277,11 +281,23 @@ export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[key
 export const BotSubscriberScalarFieldEnum = {
   userId: 'userId',
   alertsEnabled: 'alertsEnabled',
+  jobAlerts: 'jobAlerts',
+  jobTopics: 'jobTopics',
+  askedJobsAt: 'askedJobsAt',
+  showName: 'showName',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type BotSubscriberScalarFieldEnum = (typeof BotSubscriberScalarFieldEnum)[keyof typeof BotSubscriberScalarFieldEnum]
+
+
+export const MonthlyThanksScalarFieldEnum = {
+  month: 'month',
+  createdAt: 'createdAt'
+} as const
+
+export type MonthlyThanksScalarFieldEnum = (typeof MonthlyThanksScalarFieldEnum)[keyof typeof MonthlyThanksScalarFieldEnum]
 
 
 export const SortOrder = {

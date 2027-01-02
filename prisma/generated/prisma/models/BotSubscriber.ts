@@ -37,6 +37,9 @@ export type BotSubscriberSumAggregateOutputType = {
 export type BotSubscriberMinAggregateOutputType = {
   userId: bigint | null
   alertsEnabled: boolean | null
+  jobAlerts: string | null
+  askedJobsAt: Date | null
+  showName: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -44,6 +47,9 @@ export type BotSubscriberMinAggregateOutputType = {
 export type BotSubscriberMaxAggregateOutputType = {
   userId: bigint | null
   alertsEnabled: boolean | null
+  jobAlerts: string | null
+  askedJobsAt: Date | null
+  showName: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -51,6 +57,10 @@ export type BotSubscriberMaxAggregateOutputType = {
 export type BotSubscriberCountAggregateOutputType = {
   userId: number
   alertsEnabled: number
+  jobAlerts: number
+  jobTopics: number
+  askedJobsAt: number
+  showName: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -68,6 +78,9 @@ export type BotSubscriberSumAggregateInputType = {
 export type BotSubscriberMinAggregateInputType = {
   userId?: true
   alertsEnabled?: true
+  jobAlerts?: true
+  askedJobsAt?: true
+  showName?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -75,6 +88,9 @@ export type BotSubscriberMinAggregateInputType = {
 export type BotSubscriberMaxAggregateInputType = {
   userId?: true
   alertsEnabled?: true
+  jobAlerts?: true
+  askedJobsAt?: true
+  showName?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -82,6 +98,10 @@ export type BotSubscriberMaxAggregateInputType = {
 export type BotSubscriberCountAggregateInputType = {
   userId?: true
   alertsEnabled?: true
+  jobAlerts?: true
+  jobTopics?: true
+  askedJobsAt?: true
+  showName?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -176,6 +196,10 @@ export type BotSubscriberGroupByArgs<ExtArgs extends runtime.Types.Extensions.In
 export type BotSubscriberGroupByOutputType = {
   userId: bigint
   alertsEnabled: boolean
+  jobAlerts: string
+  jobTopics: string[]
+  askedJobsAt: Date | null
+  showName: boolean | null
   createdAt: Date
   updatedAt: Date
   _count: BotSubscriberCountAggregateOutputType | null
@@ -206,6 +230,10 @@ export type BotSubscriberWhereInput = {
   NOT?: Prisma.BotSubscriberWhereInput | Prisma.BotSubscriberWhereInput[]
   userId?: Prisma.BigIntFilter<"BotSubscriber"> | bigint | number
   alertsEnabled?: Prisma.BoolFilter<"BotSubscriber"> | boolean
+  jobAlerts?: Prisma.StringFilter<"BotSubscriber"> | string
+  jobTopics?: Prisma.StringNullableListFilter<"BotSubscriber">
+  askedJobsAt?: Prisma.DateTimeNullableFilter<"BotSubscriber"> | Date | string | null
+  showName?: Prisma.BoolNullableFilter<"BotSubscriber"> | boolean | null
   createdAt?: Prisma.DateTimeFilter<"BotSubscriber"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"BotSubscriber"> | Date | string
 }
@@ -213,6 +241,10 @@ export type BotSubscriberWhereInput = {
 export type BotSubscriberOrderByWithRelationInput = {
   userId?: Prisma.SortOrder
   alertsEnabled?: Prisma.SortOrder
+  jobAlerts?: Prisma.SortOrder
+  jobTopics?: Prisma.SortOrder
+  askedJobsAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  showName?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -223,6 +255,10 @@ export type BotSubscriberWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.BotSubscriberWhereInput[]
   NOT?: Prisma.BotSubscriberWhereInput | Prisma.BotSubscriberWhereInput[]
   alertsEnabled?: Prisma.BoolFilter<"BotSubscriber"> | boolean
+  jobAlerts?: Prisma.StringFilter<"BotSubscriber"> | string
+  jobTopics?: Prisma.StringNullableListFilter<"BotSubscriber">
+  askedJobsAt?: Prisma.DateTimeNullableFilter<"BotSubscriber"> | Date | string | null
+  showName?: Prisma.BoolNullableFilter<"BotSubscriber"> | boolean | null
   createdAt?: Prisma.DateTimeFilter<"BotSubscriber"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"BotSubscriber"> | Date | string
 }, "userId">
@@ -230,6 +266,10 @@ export type BotSubscriberWhereUniqueInput = Prisma.AtLeast<{
 export type BotSubscriberOrderByWithAggregationInput = {
   userId?: Prisma.SortOrder
   alertsEnabled?: Prisma.SortOrder
+  jobAlerts?: Prisma.SortOrder
+  jobTopics?: Prisma.SortOrder
+  askedJobsAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  showName?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.BotSubscriberCountOrderByAggregateInput
@@ -245,6 +285,10 @@ export type BotSubscriberScalarWhereWithAggregatesInput = {
   NOT?: Prisma.BotSubscriberScalarWhereWithAggregatesInput | Prisma.BotSubscriberScalarWhereWithAggregatesInput[]
   userId?: Prisma.BigIntWithAggregatesFilter<"BotSubscriber"> | bigint | number
   alertsEnabled?: Prisma.BoolWithAggregatesFilter<"BotSubscriber"> | boolean
+  jobAlerts?: Prisma.StringWithAggregatesFilter<"BotSubscriber"> | string
+  jobTopics?: Prisma.StringNullableListFilter<"BotSubscriber">
+  askedJobsAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BotSubscriber"> | Date | string | null
+  showName?: Prisma.BoolNullableWithAggregatesFilter<"BotSubscriber"> | boolean | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"BotSubscriber"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"BotSubscriber"> | Date | string
 }
@@ -252,6 +296,10 @@ export type BotSubscriberScalarWhereWithAggregatesInput = {
 export type BotSubscriberCreateInput = {
   userId: bigint | number
   alertsEnabled?: boolean
+  jobAlerts?: string
+  jobTopics?: Prisma.BotSubscriberCreatejobTopicsInput | string[]
+  askedJobsAt?: Date | string | null
+  showName?: boolean | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -259,6 +307,10 @@ export type BotSubscriberCreateInput = {
 export type BotSubscriberUncheckedCreateInput = {
   userId: bigint | number
   alertsEnabled?: boolean
+  jobAlerts?: string
+  jobTopics?: Prisma.BotSubscriberCreatejobTopicsInput | string[]
+  askedJobsAt?: Date | string | null
+  showName?: boolean | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -266,6 +318,10 @@ export type BotSubscriberUncheckedCreateInput = {
 export type BotSubscriberUpdateInput = {
   userId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   alertsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  jobAlerts?: Prisma.StringFieldUpdateOperationsInput | string
+  jobTopics?: Prisma.BotSubscriberUpdatejobTopicsInput | string[]
+  askedJobsAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  showName?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -273,6 +329,10 @@ export type BotSubscriberUpdateInput = {
 export type BotSubscriberUncheckedUpdateInput = {
   userId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   alertsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  jobAlerts?: Prisma.StringFieldUpdateOperationsInput | string
+  jobTopics?: Prisma.BotSubscriberUpdatejobTopicsInput | string[]
+  askedJobsAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  showName?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -280,6 +340,10 @@ export type BotSubscriberUncheckedUpdateInput = {
 export type BotSubscriberCreateManyInput = {
   userId: bigint | number
   alertsEnabled?: boolean
+  jobAlerts?: string
+  jobTopics?: Prisma.BotSubscriberCreatejobTopicsInput | string[]
+  askedJobsAt?: Date | string | null
+  showName?: boolean | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -287,6 +351,10 @@ export type BotSubscriberCreateManyInput = {
 export type BotSubscriberUpdateManyMutationInput = {
   userId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   alertsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  jobAlerts?: Prisma.StringFieldUpdateOperationsInput | string
+  jobTopics?: Prisma.BotSubscriberUpdatejobTopicsInput | string[]
+  askedJobsAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  showName?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -294,6 +362,10 @@ export type BotSubscriberUpdateManyMutationInput = {
 export type BotSubscriberUncheckedUpdateManyInput = {
   userId?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   alertsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  jobAlerts?: Prisma.StringFieldUpdateOperationsInput | string
+  jobTopics?: Prisma.BotSubscriberUpdatejobTopicsInput | string[]
+  askedJobsAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  showName?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -301,6 +373,10 @@ export type BotSubscriberUncheckedUpdateManyInput = {
 export type BotSubscriberCountOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   alertsEnabled?: Prisma.SortOrder
+  jobAlerts?: Prisma.SortOrder
+  jobTopics?: Prisma.SortOrder
+  askedJobsAt?: Prisma.SortOrder
+  showName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -312,6 +388,9 @@ export type BotSubscriberAvgOrderByAggregateInput = {
 export type BotSubscriberMaxOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   alertsEnabled?: Prisma.SortOrder
+  jobAlerts?: Prisma.SortOrder
+  askedJobsAt?: Prisma.SortOrder
+  showName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -319,6 +398,9 @@ export type BotSubscriberMaxOrderByAggregateInput = {
 export type BotSubscriberMinOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   alertsEnabled?: Prisma.SortOrder
+  jobAlerts?: Prisma.SortOrder
+  askedJobsAt?: Prisma.SortOrder
+  showName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -327,8 +409,21 @@ export type BotSubscriberSumOrderByAggregateInput = {
   userId?: Prisma.SortOrder
 }
 
+export type BotSubscriberCreatejobTopicsInput = {
+  set: string[]
+}
+
 export type BoolFieldUpdateOperationsInput = {
   set?: boolean
+}
+
+export type BotSubscriberUpdatejobTopicsInput = {
+  set?: string[]
+  push?: string | string[]
+}
+
+export type NullableBoolFieldUpdateOperationsInput = {
+  set?: boolean | null
 }
 
 
@@ -336,6 +431,10 @@ export type BoolFieldUpdateOperationsInput = {
 export type BotSubscriberSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   userId?: boolean
   alertsEnabled?: boolean
+  jobAlerts?: boolean
+  jobTopics?: boolean
+  askedJobsAt?: boolean
+  showName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["botSubscriber"]>
@@ -343,6 +442,10 @@ export type BotSubscriberSelect<ExtArgs extends runtime.Types.Extensions.Interna
 export type BotSubscriberSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   userId?: boolean
   alertsEnabled?: boolean
+  jobAlerts?: boolean
+  jobTopics?: boolean
+  askedJobsAt?: boolean
+  showName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["botSubscriber"]>
@@ -350,6 +453,10 @@ export type BotSubscriberSelectCreateManyAndReturn<ExtArgs extends runtime.Types
 export type BotSubscriberSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   userId?: boolean
   alertsEnabled?: boolean
+  jobAlerts?: boolean
+  jobTopics?: boolean
+  askedJobsAt?: boolean
+  showName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["botSubscriber"]>
@@ -357,11 +464,15 @@ export type BotSubscriberSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
 export type BotSubscriberSelectScalar = {
   userId?: boolean
   alertsEnabled?: boolean
+  jobAlerts?: boolean
+  jobTopics?: boolean
+  askedJobsAt?: boolean
+  showName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type BotSubscriberOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"userId" | "alertsEnabled" | "createdAt" | "updatedAt", ExtArgs["result"]["botSubscriber"]>
+export type BotSubscriberOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"userId" | "alertsEnabled" | "jobAlerts" | "jobTopics" | "askedJobsAt" | "showName" | "createdAt" | "updatedAt", ExtArgs["result"]["botSubscriber"]>
 
 export type $BotSubscriberPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "BotSubscriber"
@@ -369,6 +480,19 @@ export type $BotSubscriberPayload<ExtArgs extends runtime.Types.Extensions.Inter
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     userId: bigint
     alertsEnabled: boolean
+    /**
+     * all, match (only jobTopics) or none.
+     */
+    jobAlerts: string
+    jobTopics: string[]
+    /**
+     * When they were asked which jobs they want to hear about.
+     */
+    askedJobsAt: Date | null
+    /**
+     * Whether their name may be in the monthly thank-you; empty until asked.
+     */
+    showName: boolean | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["botSubscriber"]>
@@ -796,6 +920,10 @@ export interface Prisma__BotSubscriberClient<T, Null = never, ExtArgs extends ru
 export interface BotSubscriberFieldRefs {
   readonly userId: Prisma.FieldRef<"BotSubscriber", 'BigInt'>
   readonly alertsEnabled: Prisma.FieldRef<"BotSubscriber", 'Boolean'>
+  readonly jobAlerts: Prisma.FieldRef<"BotSubscriber", 'String'>
+  readonly jobTopics: Prisma.FieldRef<"BotSubscriber", 'String[]'>
+  readonly askedJobsAt: Prisma.FieldRef<"BotSubscriber", 'DateTime'>
+  readonly showName: Prisma.FieldRef<"BotSubscriber", 'Boolean'>
   readonly createdAt: Prisma.FieldRef<"BotSubscriber", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"BotSubscriber", 'DateTime'>
 }

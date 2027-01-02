@@ -400,7 +400,8 @@ export const ModelName = {
   JobApplication: 'JobApplication',
   Bookmark: 'Bookmark',
   WeeklyRecap: 'WeeklyRecap',
-  BotSubscriber: 'BotSubscriber'
+  BotSubscriber: 'BotSubscriber',
+  MonthlyThanks: 'MonthlyThanks'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -416,7 +417,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap" | "botSubscriber"
+    modelProps: "post" | "postTag" | "tag" | "message" | "joinLink" | "channelJoin" | "resource" | "interviewQuestion" | "referral" | "referralJoin" | "pendingSubmission" | "botStat" | "job" | "jobApplication" | "bookmark" | "weeklyRecap" | "botSubscriber" | "monthlyThanks"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1678,6 +1679,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    MonthlyThanks: {
+      payload: Prisma.$MonthlyThanksPayload<ExtArgs>
+      fields: Prisma.MonthlyThanksFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.MonthlyThanksFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.MonthlyThanksFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        findFirst: {
+          args: Prisma.MonthlyThanksFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.MonthlyThanksFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        findMany: {
+          args: Prisma.MonthlyThanksFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>[]
+        }
+        create: {
+          args: Prisma.MonthlyThanksCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        createMany: {
+          args: Prisma.MonthlyThanksCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.MonthlyThanksCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>[]
+        }
+        delete: {
+          args: Prisma.MonthlyThanksDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        update: {
+          args: Prisma.MonthlyThanksUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        deleteMany: {
+          args: Prisma.MonthlyThanksDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.MonthlyThanksUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.MonthlyThanksUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>[]
+        }
+        upsert: {
+          args: Prisma.MonthlyThanksUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MonthlyThanksPayload>
+        }
+        aggregate: {
+          args: Prisma.MonthlyThanksAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMonthlyThanks>
+        }
+        groupBy: {
+          args: Prisma.MonthlyThanksGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MonthlyThanksGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.MonthlyThanksCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MonthlyThanksCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1852,6 +1927,9 @@ export const JobScalarFieldEnum = {
   details: 'details',
   deadline: 'deadline',
   applyUrl: 'applyUrl',
+  postedAt: 'postedAt',
+  remindedAt: 'remindedAt',
+  askedAt: 'askedAt',
   status: 'status',
   channelMessageId: 'channelMessageId',
   postedById: 'postedById',
@@ -1908,11 +1986,23 @@ export type WeeklyRecapScalarFieldEnum = (typeof WeeklyRecapScalarFieldEnum)[key
 export const BotSubscriberScalarFieldEnum = {
   userId: 'userId',
   alertsEnabled: 'alertsEnabled',
+  jobAlerts: 'jobAlerts',
+  jobTopics: 'jobTopics',
+  askedJobsAt: 'askedJobsAt',
+  showName: 'showName',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type BotSubscriberScalarFieldEnum = (typeof BotSubscriberScalarFieldEnum)[keyof typeof BotSubscriberScalarFieldEnum]
+
+
+export const MonthlyThanksScalarFieldEnum = {
+  month: 'month',
+  createdAt: 'createdAt'
+} as const
+
+export type MonthlyThanksScalarFieldEnum = (typeof MonthlyThanksScalarFieldEnum)[keyof typeof MonthlyThanksScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2163,6 +2253,7 @@ export type GlobalOmitConfig = {
   bookmark?: Prisma.BookmarkOmit
   weeklyRecap?: Prisma.WeeklyRecapOmit
   botSubscriber?: Prisma.BotSubscriberOmit
+  monthlyThanks?: Prisma.MonthlyThanksOmit
 }
 
 /* Types for Logging */

@@ -104,3 +104,8 @@ export type WeeklyRecap = Prisma.WeeklyRecapModel
  * A private bot user who receives alerts for new resources and jobs (can mute anytime).
  */
 export type BotSubscriber = Prisma.BotSubscriberModel
+/**
+ * Model MonthlyThanks
+ * A month whose thank-you post was prepared, so it is prepared only once.
+ */
+export type MonthlyThanks = Prisma.MonthlyThanksModel
