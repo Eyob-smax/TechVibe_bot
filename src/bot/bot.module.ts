@@ -24,6 +24,10 @@ import { InlineService } from './inline.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
 import { AlertsService } from './alerts.service.js';
+import { PageReaderService } from './page-reader.service.js';
+import { ContributeFormService } from './contribute-form.service.js';
+import { CommunityService } from './community.service.js';
+import { JobDeadlinesService } from './job-deadlines.service.js';
 import { BotUpdate } from './bot.update.js';
 import { NewsModule } from '../news/news.module.js';
 import { PostsModule } from '../posts/posts.module.js';
@@ -55,6 +59,10 @@ import { AiModule } from '../ai/ai.module.js';
     BookmarksService,
     RecapService,
     AlertsService,
+    PageReaderService,
+    ContributeFormService,
+    CommunityService,
+    JobDeadlinesService,
     BotUpdate,
   ],
 })

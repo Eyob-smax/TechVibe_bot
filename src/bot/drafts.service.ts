@@ -46,6 +46,14 @@ export class DraftsService {
     ]);
   }
 
+  /** For a finished post that the admin should look at first. */
+  reviewButtons() {
+    return Markup.inlineKeyboard([
+      Markup.button.callback('Post it', POST_BUTTON),
+      Markup.button.callback('Discard', DISCARD_BUTTON),
+    ]);
+  }
+
   /** Shows a finished post with its buttons. Returns whether it could be one. */
   async preview(
     ctx: Context,

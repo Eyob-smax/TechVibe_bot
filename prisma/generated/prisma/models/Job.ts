@@ -46,6 +46,9 @@ export type JobMinAggregateOutputType = {
   details: string | null
   deadline: string | null
   applyUrl: string | null
+  postedAt: Date | null
+  remindedAt: Date | null
+  askedAt: Date | null
   status: string | null
   channelMessageId: number | null
   postedById: bigint | null
@@ -60,6 +63,9 @@ export type JobMaxAggregateOutputType = {
   details: string | null
   deadline: string | null
   applyUrl: string | null
+  postedAt: Date | null
+  remindedAt: Date | null
+  askedAt: Date | null
   status: string | null
   channelMessageId: number | null
   postedById: bigint | null
@@ -74,6 +80,9 @@ export type JobCountAggregateOutputType = {
   details: number
   deadline: number
   applyUrl: number
+  postedAt: number
+  remindedAt: number
+  askedAt: number
   status: number
   channelMessageId: number
   postedById: number
@@ -102,6 +111,9 @@ export type JobMinAggregateInputType = {
   details?: true
   deadline?: true
   applyUrl?: true
+  postedAt?: true
+  remindedAt?: true
+  askedAt?: true
   status?: true
   channelMessageId?: true
   postedById?: true
@@ -116,6 +128,9 @@ export type JobMaxAggregateInputType = {
   details?: true
   deadline?: true
   applyUrl?: true
+  postedAt?: true
+  remindedAt?: true
+  askedAt?: true
   status?: true
   channelMessageId?: true
   postedById?: true
@@ -130,6 +145,9 @@ export type JobCountAggregateInputType = {
   details?: true
   deadline?: true
   applyUrl?: true
+  postedAt?: true
+  remindedAt?: true
+  askedAt?: true
   status?: true
   channelMessageId?: true
   postedById?: true
@@ -231,6 +249,9 @@ export type JobGroupByOutputType = {
   details: string
   deadline: string | null
   applyUrl: string | null
+  postedAt: Date | null
+  remindedAt: Date | null
+  askedAt: Date | null
   status: string
   channelMessageId: number | null
   postedById: bigint | null
@@ -268,6 +289,9 @@ export type JobWhereInput = {
   details?: Prisma.StringFilter<"Job"> | string
   deadline?: Prisma.StringNullableFilter<"Job"> | string | null
   applyUrl?: Prisma.StringNullableFilter<"Job"> | string | null
+  postedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  remindedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  askedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
   status?: Prisma.StringFilter<"Job"> | string
   channelMessageId?: Prisma.IntNullableFilter<"Job"> | number | null
   postedById?: Prisma.BigIntNullableFilter<"Job"> | bigint | number | null
@@ -283,6 +307,9 @@ export type JobOrderByWithRelationInput = {
   details?: Prisma.SortOrder
   deadline?: Prisma.SortOrderInput | Prisma.SortOrder
   applyUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  postedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  remindedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  askedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   channelMessageId?: Prisma.SortOrderInput | Prisma.SortOrder
   postedById?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -301,6 +328,9 @@ export type JobWhereUniqueInput = Prisma.AtLeast<{
   details?: Prisma.StringFilter<"Job"> | string
   deadline?: Prisma.StringNullableFilter<"Job"> | string | null
   applyUrl?: Prisma.StringNullableFilter<"Job"> | string | null
+  postedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  remindedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  askedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
   status?: Prisma.StringFilter<"Job"> | string
   channelMessageId?: Prisma.IntNullableFilter<"Job"> | number | null
   postedById?: Prisma.BigIntNullableFilter<"Job"> | bigint | number | null
@@ -316,6 +346,9 @@ export type JobOrderByWithAggregationInput = {
   details?: Prisma.SortOrder
   deadline?: Prisma.SortOrderInput | Prisma.SortOrder
   applyUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  postedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  remindedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  askedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   channelMessageId?: Prisma.SortOrderInput | Prisma.SortOrder
   postedById?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -338,6 +371,9 @@ export type JobScalarWhereWithAggregatesInput = {
   details?: Prisma.StringWithAggregatesFilter<"Job"> | string
   deadline?: Prisma.StringNullableWithAggregatesFilter<"Job"> | string | null
   applyUrl?: Prisma.StringNullableWithAggregatesFilter<"Job"> | string | null
+  postedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  remindedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  askedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
   status?: Prisma.StringWithAggregatesFilter<"Job"> | string
   channelMessageId?: Prisma.IntNullableWithAggregatesFilter<"Job"> | number | null
   postedById?: Prisma.BigIntNullableWithAggregatesFilter<"Job"> | bigint | number | null
@@ -351,6 +387,9 @@ export type JobCreateInput = {
   details: string
   deadline?: string | null
   applyUrl?: string | null
+  postedAt?: Date | string | null
+  remindedAt?: Date | string | null
+  askedAt?: Date | string | null
   status?: string
   channelMessageId?: number | null
   postedById?: bigint | number | null
@@ -366,6 +405,9 @@ export type JobUncheckedCreateInput = {
   details: string
   deadline?: string | null
   applyUrl?: string | null
+  postedAt?: Date | string | null
+  remindedAt?: Date | string | null
+  askedAt?: Date | string | null
   status?: string
   channelMessageId?: number | null
   postedById?: bigint | number | null
@@ -380,6 +422,9 @@ export type JobUpdateInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -395,6 +440,9 @@ export type JobUncheckedUpdateInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -410,6 +458,9 @@ export type JobCreateManyInput = {
   details: string
   deadline?: string | null
   applyUrl?: string | null
+  postedAt?: Date | string | null
+  remindedAt?: Date | string | null
+  askedAt?: Date | string | null
   status?: string
   channelMessageId?: number | null
   postedById?: bigint | number | null
@@ -423,6 +474,9 @@ export type JobUpdateManyMutationInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -437,6 +491,9 @@ export type JobUncheckedUpdateManyInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -451,6 +508,9 @@ export type JobCountOrderByAggregateInput = {
   details?: Prisma.SortOrder
   deadline?: Prisma.SortOrder
   applyUrl?: Prisma.SortOrder
+  postedAt?: Prisma.SortOrder
+  remindedAt?: Prisma.SortOrder
+  askedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   channelMessageId?: Prisma.SortOrder
   postedById?: Prisma.SortOrder
@@ -471,6 +531,9 @@ export type JobMaxOrderByAggregateInput = {
   details?: Prisma.SortOrder
   deadline?: Prisma.SortOrder
   applyUrl?: Prisma.SortOrder
+  postedAt?: Prisma.SortOrder
+  remindedAt?: Prisma.SortOrder
+  askedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   channelMessageId?: Prisma.SortOrder
   postedById?: Prisma.SortOrder
@@ -485,6 +548,9 @@ export type JobMinOrderByAggregateInput = {
   details?: Prisma.SortOrder
   deadline?: Prisma.SortOrder
   applyUrl?: Prisma.SortOrder
+  postedAt?: Prisma.SortOrder
+  remindedAt?: Prisma.SortOrder
+  askedAt?: Prisma.SortOrder
   status?: Prisma.SortOrder
   channelMessageId?: Prisma.SortOrder
   postedById?: Prisma.SortOrder
@@ -500,6 +566,10 @@ export type JobSumOrderByAggregateInput = {
 export type JobScalarRelationFilter = {
   is?: Prisma.JobWhereInput
   isNot?: Prisma.JobWhereInput
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
 }
 
 export type JobCreateNestedOneWithoutApplicationsInput = {
@@ -523,6 +593,9 @@ export type JobCreateWithoutApplicationsInput = {
   details: string
   deadline?: string | null
   applyUrl?: string | null
+  postedAt?: Date | string | null
+  remindedAt?: Date | string | null
+  askedAt?: Date | string | null
   status?: string
   channelMessageId?: number | null
   postedById?: bigint | number | null
@@ -537,6 +610,9 @@ export type JobUncheckedCreateWithoutApplicationsInput = {
   details: string
   deadline?: string | null
   applyUrl?: string | null
+  postedAt?: Date | string | null
+  remindedAt?: Date | string | null
+  askedAt?: Date | string | null
   status?: string
   channelMessageId?: number | null
   postedById?: bigint | number | null
@@ -566,6 +642,9 @@ export type JobUpdateWithoutApplicationsInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -580,6 +659,9 @@ export type JobUncheckedUpdateWithoutApplicationsInput = {
   details?: Prisma.StringFieldUpdateOperationsInput | string
   deadline?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   applyUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  postedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  remindedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  askedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   channelMessageId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   postedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -625,6 +707,9 @@ export type JobSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = ru
   details?: boolean
   deadline?: boolean
   applyUrl?: boolean
+  postedAt?: boolean
+  remindedAt?: boolean
+  askedAt?: boolean
   status?: boolean
   channelMessageId?: boolean
   postedById?: boolean
@@ -641,6 +726,9 @@ export type JobSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extension
   details?: boolean
   deadline?: boolean
   applyUrl?: boolean
+  postedAt?: boolean
+  remindedAt?: boolean
+  askedAt?: boolean
   status?: boolean
   channelMessageId?: boolean
   postedById?: boolean
@@ -655,6 +743,9 @@ export type JobSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extension
   details?: boolean
   deadline?: boolean
   applyUrl?: boolean
+  postedAt?: boolean
+  remindedAt?: boolean
+  askedAt?: boolean
   status?: boolean
   channelMessageId?: boolean
   postedById?: boolean
@@ -669,13 +760,16 @@ export type JobSelectScalar = {
   details?: boolean
   deadline?: boolean
   applyUrl?: boolean
+  postedAt?: boolean
+  remindedAt?: boolean
+  askedAt?: boolean
   status?: boolean
   channelMessageId?: boolean
   postedById?: boolean
   createdAt?: boolean
 }
 
-export type JobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "location" | "compensation" | "details" | "deadline" | "applyUrl" | "status" | "channelMessageId" | "postedById" | "createdAt", ExtArgs["result"]["job"]>
+export type JobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "location" | "compensation" | "details" | "deadline" | "applyUrl" | "postedAt" | "remindedAt" | "askedAt" | "status" | "channelMessageId" | "postedById" | "createdAt", ExtArgs["result"]["job"]>
 export type JobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   applications?: boolean | Prisma.Job$applicationsArgs<ExtArgs>
   _count?: boolean | Prisma.JobCountOutputTypeDefaultArgs<ExtArgs>
@@ -696,6 +790,18 @@ export type $JobPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
     details: string
     deadline: string | null
     applyUrl: string | null
+    /**
+     * When it was posted at its source, if known; otherwise createdAt counts.
+     */
+    postedAt: Date | null
+    /**
+     * When people who saved it were told that the deadline is near.
+     */
+    remindedAt: Date | null
+    /**
+     * When a job without a deadline was last asked about.
+     */
+    askedAt: Date | null
     status: string
     channelMessageId: number | null
     postedById: bigint | null
@@ -1131,6 +1237,9 @@ export interface JobFieldRefs {
   readonly details: Prisma.FieldRef<"Job", 'String'>
   readonly deadline: Prisma.FieldRef<"Job", 'String'>
   readonly applyUrl: Prisma.FieldRef<"Job", 'String'>
+  readonly postedAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly remindedAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly askedAt: Prisma.FieldRef<"Job", 'DateTime'>
   readonly status: Prisma.FieldRef<"Job", 'String'>
   readonly channelMessageId: Prisma.FieldRef<"Job", 'Int'>
   readonly postedById: Prisma.FieldRef<"Job", 'BigInt'>

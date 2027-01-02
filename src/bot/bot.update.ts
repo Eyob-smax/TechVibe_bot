@@ -37,6 +37,8 @@ import { InlineService } from './inline.service.js';
 import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
 import { AlertsService } from './alerts.service.js';
+import { CommunityService } from './community.service.js';
+import { ContributeFormService } from './contribute-form.service.js';
 import { articleBookmarkButtons } from './utils/bookmarks-format.js';
 import { normalizeMissedTopic } from './utils/stats-format.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -65,10 +67,11 @@ const ADMIN_COMMANDS = [
   { command: 'applicants', description: 'View applicants for a job' },
   { command: 'closejob', description: 'Close a job opening' },
   { command: 'recap', description: 'Preview & post the weekly recap' },
+  { command: 'thanks', description: 'Prepare the thank-you post' },
   { command: 'admin', description: 'Open the admin control panel' },
 ];
 const ADMIN_HELP =
-  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/addresource, /teaseresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
+  '🎙️ Only for you: send me a voice note and I will write a post from it. You see it before it goes live.\n/links shows which links bring followers.\n/stats shows usage, top contributors, and bot health.\n/recap previews and posts the weekly recap.\n/postjob, /applicants and /closejob manage jobs & CV applications.\n/pending reviews community submissions.\n/thanks prepares a post that thanks the contributors of this month.\n/addresource, /teaseresource and /delresource manage resources.\n/addquestion (or send a Quiz Poll) and /delquestion manage interview questions.\n\nWhat everyone can do:';
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
 
 const isPrivate = (ctx: Context) => ctx.chat?.type === 'private';
@@ -110,6 +113,8 @@ export class BotUpdate {
     private readonly bookmarks: BookmarksService,
     private readonly recap: RecapService,
     private readonly alerts: AlertsService,
+    private readonly forms: ContributeFormService,
+    private readonly community: CommunityService,
     @InjectBot() private readonly bot: Telegraf,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
@@ -186,6 +191,8 @@ export class BotUpdate {
     if (await this.questions.handleButton(ctx)) return;
     if (await this.voicePosts.handleButton(ctx)) return;
     if (await this.portfolio.handleButton(ctx)) return;
+    if (await this.forms.handleButton(ctx)) return;
+    if (await this.community.handleButton(ctx)) return;
     if (await this.resources.handleButton(ctx)) return;
     if (await this.interviewQuestions.handleButton(ctx)) return;
     if (await this.submissions.handleButton(ctx)) return;
@@ -270,6 +277,26 @@ export class BotUpdate {
     await this.bookmarks.sendSaved(ctx);
   }
 
+  @Command('applications')
+  async onApplications(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.jobs.sendMyApplications(ctx);
+  }
+
+  @Command('alerts')
+  async onAlerts(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.alerts.sendChoices(ctx);
+  }
+
+  @Command('community')
+  async onCommunity(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.community.sendCommunity(ctx);
+  }
+
+  @Command('thanks')
+  async onThanks(@Ctx() ctx: Context) {
+    if (isPrivate(ctx)) await this.community.handleThanksCommand(ctx);
+  }
+
   @Command('admin')
   async onAdmin(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
@@ -328,10 +355,9 @@ export class BotUpdate {
   async onAddResource(@Ctx() ctx: Context) {
     if (!isPrivate(ctx)) return;
     const { text } = ctx.message as { text: string };
-    await this.resources.handleAddCommand(
-      ctx,
-      text.replace(/^\/addresource(?:@\w+)?/i, '').trim(),
-    );
+    const args = text.replace(/^\/addresource(?:@\w+)?/i, '').trim();
+    if (args) await this.resources.receiveText(ctx, args);
+    else await this.forms.start(ctx, 'resource');
   }
 
   @Command('delresource')
@@ -431,7 +457,7 @@ export class BotUpdate {
   async onHelp(@Ctx() ctx: Context) {
     if (this.questions.isAdmin(ctx)) await ctx.reply(ADMIN_HELP);
     await ctx.reply(
-      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
+      `💡 Send me a topic and I will find the ${CHANNEL_MENTION} articles and the latest news about it.\n/postjob submits a job opening for review.\n/applications shows the jobs you sent your CV to.\n/alerts chooses which new jobs I tell you about.\n/community shows who is here and who contributes.\n/ask sends Eyob a question without your name.\n/saved shows your saved articles, resources, and jobs.\n/recap shows the latest weekly highlights.\n/about tells you what else I do, and /rules how I handle channel posts.`,
       isPrivate(ctx) ? mainKeyboard(this.questions.isAdmin(ctx)) : undefined,
     );
   }
@@ -478,7 +504,7 @@ export class BotUpdate {
 
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
-    if (await this.resources.handleExpected(ctx)) return;
+    if (await this.forms.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handleExpected(ctx)) return;
     if (await this.jobs.handleExpected(ctx)) return;
 
@@ -525,6 +551,7 @@ export class BotUpdate {
     if (await this.questions.handleReply(ctx)) return;
     if (await this.questions.handleExpected(ctx)) return;
     if (await this.voicePosts.handleExpected(ctx)) return;
+    if (await this.forms.handleExpected(ctx)) return;
     if (await this.jobs.handleDocument(ctx)) return;
     if (await this.jobs.handleExpected(ctx)) return;
     if (await this.interviewQuestions.handlePoll(ctx)) return;

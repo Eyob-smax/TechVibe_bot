@@ -165,7 +165,7 @@ const callback = (from, data, message) =>
     update_id: updateId++,
     callback_query: {
       id: '1',
-      from: { id: from },
+      from: { id: from, first_name: 'Abebe', username: 'abebe_dev' },
       chat_instance: '1',
       data,
       message,
@@ -1043,7 +1043,7 @@ try {
         'res:tease:1',
       );
       message('/addresource', { from: ADMIN });
-      assert.match((await settle())[0].text, /category \| title/);
+      assert.match((await settle())[0].text, /Paste the link/);
       message('videos | Event Loop | https://youtu.be/abc', { from: ADMIN });
       assert.match((await settle())[0].text, /Saved resource #2/);
       message('Resources');
@@ -1332,7 +1332,7 @@ try {
 
         // 4. Non-admin using Suggest button -> Admin Reject does NOT publish.
         callback(5, 'res:add', sent(resHome));
-        assert.match((await settle()).at(-1).text, /verification/);
+        assert.match((await settle()).at(-1).text, /Paste the link/);
         message('books | Bad Book | https://bad.example | Skip me', {
           from: 5,
         });
@@ -2668,10 +2668,7 @@ try {
         assert.match(jobsHome.text, /Hiring Here \(CV in Bot\)/);
         assert.match(jobsHome.text, /Shared Job Links \(External\)/);
         callback(12, 'job:submit:external', sent(jobsHome));
-        assert.match(
-          (await settle()).at(-1).text,
-          /Share a Job Link \(External Application\)/,
-        );
+        assert.match((await settle()).at(-1).text, /Share a job link/);
         message('Staff SRE | Remote | Own Kubernetes infra', { from: 12 });
         assert.match(
           (await settle())[0].text,
@@ -2899,7 +2896,10 @@ try {
 
         // 8. Direct hiring mode rejects external URLs and guides user to Share a Job Link.
         callback(5, 'job:submit:hiring', sent(jobsHome));
-        assert.match((await settle()).at(-1).text, /Post a Direct Hiring Job/);
+        assert.match(
+          (await settle()).at(-1).text,
+          /Post a job, and get CVs here/,
+        );
         message('Backend Go | Remote | APIs | https://jobs.example.com/go', {
           from: 5,
         });
@@ -2929,6 +2929,163 @@ try {
             .some((b) => b.callback_data === `job:view:${sreId}`),
           false,
         );
+      },
+    'a job is shared one question at a time, and sent once': async () => {
+      const press = async (data, on) => {
+        callback(31, data, on);
+        return (await settle()).filter((c) => c.method === 'sendMessage');
+      };
+      const type = async (text) => {
+        message(text, { from: 31 });
+        return settle();
+      };
+      let [screen] = await press(
+        'job:submit:external',
+        sent({ chat_id: 31, text: 'x' }),
+      );
+      assert.match(screen.text, /1 of 6/);
+      assert.match((await type('no link'))[0].text, /does not look like/);
+      // A name that does not exist, so nothing real is opened.
+      [screen] = await type('https://jobs.invalid/1');
+      assert.match(screen.text, /could not read that page/);
+      await type('Go Developer');
+      [screen] = await press('form:set:Remote', sent(screen));
+      assert.match(screen.text, /4 of 6/);
+      await type('Build <fast> APIs');
+      await press('form:skip', sent(screen));
+      assert.match((await type('someday'))[0].text, /could not read that date/);
+      [screen] = await press('form:skip', sent(screen));
+      assert.match(screen.text, /Is this right\?/);
+      assert.match(screen.text, /Build &lt;fast&gt; APIs/);
+      await press('form:edit:title', sent(screen));
+      [screen] = await type('Senior Go Developer');
+      assert.match(screen.text, /Senior Go Developer/);
+
+      callback(31, 'form:send', sent(screen));
+      callback(31, 'form:send', sent(screen));
+      const calls = await settle();
+      const reviews = calls.filter(
+        (c) => c.method === 'sendMessage' && c.chat_id === ADMIN,
+      );
+      assert.equal(reviews.length, 1);
+      assert.match(reviews[0].text, /Senior Go Developer/);
+      assert.ok(
+        calls.some((c) => c.chat_id === 31 && /helping someone/.test(c.text)),
+      );
+
+      // Approved, so they are asked once if their name may be shown.
+      const approve = reviews[0].reply_markup.inline_keyboard
+        .flat()
+        .find((b) => b.callback_data.startsWith('sub:approve:'));
+      callback(ADMIN, approve.callback_data, sent(reviews[0]));
+      const consent = (await settle()).find(
+        (c) => c.chat_id === 31 && /thank you by name/.test(c.text),
+      );
+      assert.ok(consent);
+    },
+    'the community table names only people who agreed': async () => {
+      const table = async () => {
+        message('/community', { from: 31 });
+        return (await settle())[0].text;
+      };
+      let text = await table();
+      assert.match(text, /Channel subscribers +1,222/);
+      assert.match(text, /People who contributed +\d/);
+      assert.doesNotMatch(text, /Top contributors|abebe_dev/);
+
+      callback(31, 'thanks:yes', sent({ chat_id: 31, text: 'x' }));
+      await settle();
+      text = await table();
+      assert.match(text, /🥇 .*abebe_dev.*: 1 job/);
+      message('/thanks', { from: ADMIN });
+      const [draft] = await settle();
+      assert.match(draft.text, /Thank you to everyone/);
+      assert.equal(draft.reply_markup.inline_keyboard[0][0].text, 'Post it');
+
+      callback(31, 'thanks:no', sent({ chat_id: 31, text: 'x' }));
+      await settle();
+      assert.doesNotMatch(await table(), /abebe_dev/);
+    },
+    'new people choose their jobs, and get only those': async () => {
+      const asks = (calls) =>
+        calls.find((c) => /Which new jobs/.test(c.text ?? ''));
+      for (const id of [32, 33]) {
+        message('/start', { from: id });
+        assert.ok(asks(await settle()));
+      }
+      message('/start', { from: 32 });
+      assert.equal(asks(await settle()), undefined);
+
+      const on = sent({ chat_id: 32, text: 'x' });
+      callback(32, 'pref:match', on);
+      callback(32, 'pref:t:design', on);
+      // Tapped quickly, one after the other: none is lost.
+      callback(32, 'pref:t:testing', on);
+      callback(32, 'pref:t:nonsense', on);
+      callback(32, 'pref:done', on);
+      assert.match(
+        (await settle()).findLast((c) => c.method === 'editMessageText').text,
+        /You will hear about: <b>✏️ Design, 🧪 Testing &amp; QA<\/b>/,
+      );
+      callback(33, 'pref:none', sent({ chat_id: 33, text: 'x' }));
+      await settle();
+
+      const announce = async (title) => {
+        message(`/postjob ${title} | Remote | Good work here`, { from: ADMIN });
+        const calls = await settle();
+        const id = sql(`SELECT max(id) FROM "Job"`);
+        callback(
+          ADMIN,
+          `job:publish:${id}`,
+          sent({ chat_id: ADMIN, text: 'x' }),
+        );
+        // Alerts go out after the button is answered.
+        await sleep(1500);
+        const all = [...calls, ...(await settle())];
+        const post = all.find(
+          (c) => c.method === 'sendMessage' && c.chat_id === '@devwitheyob',
+        );
+        assert.match(post.text, /Posted:<\/b> <tg-time unix="\d+" format="r">/);
+        return all
+          .filter((c) => /New Job/.test(c.text ?? ''))
+          .map((c) => c.chat_id);
+      };
+      const backend = await announce('Backend Developer');
+      assert.ok(!backend.includes(32) && !backend.includes(33));
+      const design = await announce('Product Designer');
+      assert.ok(design.includes(32) && !design.includes(33));
+    },
+    'people still waiting are answered only when the admin says so':
+      async () => {
+        message('/postjob Waiting Job | Remote | Good work', { from: ADMIN });
+        await settle();
+        const id = sql(`SELECT id FROM "Job" WHERE title = 'Waiting Job'`);
+        sql(
+          `INSERT INTO "JobApplication" ("jobId", "applicantId", "applicantName", "cvFileId", "cvFileName") VALUES (${id}, 34, 'A', 'f', 'cv.pdf'), (${id}, 35, 'B', 'f', 'cv.pdf')`,
+        );
+        message('/applications', { from: 34 });
+        assert.match((await settle())[0].text, /Waiting for an answer/);
+
+        message(`/closejob ${id}`, { from: ADMIN });
+        const closed = await settle();
+        assert.ok(!closed.some((c) => [34, 35].includes(c.chat_id)));
+        const offer = closed.find((c) => /2 people still waiting/.test(c.text));
+        assert.ok(offer);
+
+        // Nobody else can send it, and a second tap sends nothing.
+        callback(5, `job:answer:${id}`, sent(offer));
+        assert.ok(!(await settle()).some((c) => [34, 35].includes(c.chat_id)));
+        unreachable = 35;
+        callback(ADMIN, `job:answer:${id}`, sent(offer));
+        callback(ADMIN, `job:answer:${id}`, sent(offer));
+        const told = await settle();
+        unreachable = null;
+        assert.equal(told.filter((c) => c.chat_id === 34).length, 1);
+        assert.ok(
+          told.some((c) => /Told 1 applicant.*1 could not/.test(c.text)),
+        );
+        message('/applications', { from: 34 });
+        assert.match((await settle())[0].text, /Not chosen this time/);
       },
     'it stops cleanly': async () => {
       bot.kill('SIGTERM');

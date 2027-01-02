@@ -103,7 +103,7 @@ export class SubscriptionService {
     const text = (ctx.message as { text?: string } | undefined)?.text;
     // After joining, people get what they came for.
     const wanted =
-      /^\/(?:start )?(ask|projects|experience|resume|resources|questions|jobs|saved|recap|apply-\d+|res-\d+)\b/.exec(
+      /^\/(?:start )?(ask|projects|experience|resume|resources|questions|jobs|saved|recap|applications|community|apply-\d+|res-\d+)\b/.exec(
         text ?? '',
       )?.[1];
     await ctx.replyWithHTML(

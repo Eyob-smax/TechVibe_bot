@@ -1,11 +1,69 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
-import type { JobRecord } from './jobs-format.js';
+import { JOB_FIELDS, JOB_LIMITS, type JobTopic } from './job-match.js';
+import { type JobRecord, postedLineLive } from './jobs-format.js';
 import { CHANNEL_URL } from './menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 import { RESOURCE_CATEGORIES, type ResourceItem } from './resources-format.js';
 
 const { callback, url } = Markup.button;
+
+/** Under every job alert: choose better, or stop. */
+const alertRow = [
+  callback('⚙️ Choose my jobs', 'pref:open'),
+  callback('🔕 Mute alerts', 'alert:mute'),
+];
+
+const ALL_TOPICS: Record<JobTopic, string> = { ...JOB_FIELDS, ...JOB_LIMITS };
+const names = (topics: string[]) =>
+  (Object.keys(ALL_TOPICS) as JobTopic[])
+    .filter((key) => topics.includes(key))
+    .map((key) => ALL_TOPICS[key]);
+
+export const jobAlertsSummary = (mode: string, topics: string[]) =>
+  mode === 'none'
+    ? '🔕 You will not get messages about new jobs. Change it anytime under Jobs → Job alerts.'
+    : mode === 'match' && topics.length
+      ? `🔔 You will hear about: <b>${names(topics).map(escapeHtml).join(', ')}</b>.\n\nChange it anytime under Jobs → Job alerts.`
+      : '🔔 You will hear about every new job. Change it anytime under Jobs → Job alerts.';
+
+export function jobAlertsScreen(now: {
+  jobAlerts: string;
+  jobTopics: string[];
+  alertsEnabled: boolean;
+}): Screen {
+  const on = (mode: string) =>
+    now.alertsEnabled && now.jobAlerts === mode ? ' ✓' : '';
+  return {
+    text: [
+      '🔔 <b>Which new jobs should I tell you about?</b>',
+      '',
+      'I send a message when a new job comes in. Choose only what fits you, so I do not send you the rest.',
+    ].join('\n'),
+    buttons: [
+      [callback(`🎯 Only jobs that fit me${on('match')}`, 'pref:match')],
+      [callback(`📣 Every new job${on('all')}`, 'pref:all')],
+      [callback(`🔕 No job messages${on('none')}`, 'pref:none')],
+    ],
+  };
+}
+
+export function jobTopicsScreen(topics: string[]): Screen {
+  const toggle = (key: JobTopic) =>
+    callback(
+      `${topics.includes(key) ? '✅ ' : ''}${ALL_TOPICS[key]}`,
+      `pref:t:${key}`,
+    );
+  const fields = (Object.keys(JOB_FIELDS) as JobTopic[]).map(toggle);
+  return {
+    text: '🎯 <b>What fits you?</b>\n\nTap everything you want to hear about, then press Done.',
+    buttons: [
+      ...fields.flatMap((_, i) => (i % 2 ? [] : [fields.slice(i, i + 2)])),
+      ...(Object.keys(JOB_LIMITS) as JobTopic[]).map((key) => [toggle(key)]),
+      [callback('👍 Done', 'pref:done')],
+    ],
+  };
+}
 
 const clamp = (text: string, max: number) => {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -61,6 +119,7 @@ export function formatJobAlert(
         '',
         `<b>${escapeHtml(job.title)}</b>`,
         meta,
+        ...postedLineLive(job),
         '',
         isExternal
           ? `Check the post on ${CHANNEL_MENTION} or open the bot to get the application link!`
@@ -75,8 +134,8 @@ export function formatJobAlert(
             isExternal ? '🔗 View & Get Link in Bot' : '📄 View & Apply in Bot',
             `job:view:${job.id}`,
           ),
-          callback('🔕 Mute alerts', 'alert:mute'),
         ],
+        alertRow,
       ],
     };
   }
@@ -89,6 +148,7 @@ export function formatJobAlert(
       '',
       `<b>${escapeHtml(job.title)}</b>`,
       meta,
+      ...postedLineLive(job),
       '',
       escapeHtml(clamp(job.details, 240)),
       '',
@@ -106,7 +166,7 @@ export function formatJobAlert(
         ),
         url(`📢 Check ${CHANNEL_MENTION}`, CHANNEL_URL),
       ],
-      [callback('🔕 Mute alerts', 'alert:mute')],
+      alertRow,
     ],
   };
 }

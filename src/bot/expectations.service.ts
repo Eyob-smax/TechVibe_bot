@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Context } from 'telegraf';
+import type { FormState } from './utils/contribute-form.js';
 
 const MINUTE = 60 * 1000;
 
@@ -8,9 +9,8 @@ export type Expected =
   | { kind: 'question' }
   | { kind: 'answer'; question: string }
   | { kind: 'change'; draft: string }
-  | { kind: 'resource' }
+  | { kind: 'form'; state: FormState }
   | { kind: 'interview_question' }
-  | { kind: 'post_job'; mode?: 'hiring' | 'external' }
   | { kind: 'apply_cv'; jobId: number }
   | { kind: 'apply_note'; jobId: number; cvFileId: string; cvFileName: string }
   | {
@@ -24,9 +24,8 @@ const LASTS: Record<Expected['kind'], number> = {
   question: 60 * MINUTE,
   answer: 60 * MINUTE,
   change: 10 * MINUTE,
-  resource: 15 * MINUTE,
+  form: 30 * MINUTE,
   interview_question: 15 * MINUTE,
-  post_job: 30 * MINUTE,
   apply_cv: 30 * MINUTE,
   apply_note: 30 * MINUTE,
   review_comment: 30 * MINUTE,

@@ -53,9 +53,10 @@ describe('alerts format', () => {
     expect(screen.buttons[1][0]).toMatchObject({
       callback_data: 'job:view:5',
     });
-    expect(screen.buttons[1][1]).toMatchObject({
-      callback_data: 'alert:mute',
-    });
+    expect(screen.buttons[2]).toMatchObject([
+      { callback_data: 'pref:open' },
+      { callback_data: 'alert:mute' },
+    ]);
   });
 
   it('shows details in the bot and still nudges checking the channel when job is not on the channel', () => {
@@ -80,9 +81,10 @@ describe('alerts format', () => {
       text: '📢 Check @devwitheyob',
       url: 'https://t.me/devwitheyob',
     });
-    expect(screen.buttons[1][0]).toMatchObject({
-      callback_data: 'alert:mute',
-    });
+    expect(screen.buttons[1]).toMatchObject([
+      { callback_data: 'pref:open' },
+      { callback_data: 'alert:mute' },
+    ]);
   });
 
   it('uses external link copy for shared external job alerts', () => {

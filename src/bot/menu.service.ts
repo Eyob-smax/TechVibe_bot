@@ -12,6 +12,9 @@ import { BookmarksService } from './bookmarks.service.js';
 import { RecapService } from './recap.service.js';
 import { SubmissionsService } from './submissions.service.js';
 import { JoinLinksService } from './join-links.service.js';
+import { AlertsService } from './alerts.service.js';
+import { CommunityService } from './community.service.js';
+import { ContributeFormService } from './contribute-form.service.js';
 import { FactKind, FACTS } from './utils/facts.js';
 import {
   ADMIN_MENU,
@@ -52,6 +55,9 @@ export class MenuService {
     private readonly recap: RecapService,
     private readonly submissions: SubmissionsService,
     private readonly joinLinks: JoinLinksService,
+    private readonly alerts: AlertsService,
+    private readonly community: CommunityService,
+    private readonly forms: ContributeFormService,
   ) {}
 
   async welcome(ctx: Context) {
@@ -71,6 +77,7 @@ export class MenuService {
       mainKeyboard(false),
     );
     await this.sendAbout(ctx);
+    await this.alerts.askOnce(ctx);
   }
 
   async sendAdminPanel(ctx: Context) {
@@ -127,6 +134,9 @@ export class MenuService {
     else if (payload === 'jobs') await this.jobs.sendHome(ctx);
     else if (payload === 'saved') await this.bookmarks.sendSaved(ctx);
     else if (payload === 'recap') await this.recap.sendRecap(ctx);
+    else if (payload === 'applications')
+      await this.jobs.sendMyApplications(ctx);
+    else if (payload === 'community') await this.community.sendCommunity(ctx);
     else if (payload && /^apply-\d+$/.test(payload)) {
       await this.jobs.openApplyFromLink(ctx, Number(payload.slice(6)));
     } else if (payload && /^res-\d+$/.test(payload)) {
@@ -183,7 +193,7 @@ export class MenuService {
       case CONTRIBUTE_MENU.submitJob:
         return this.jobs.handlePostJobCommand(ctx, '');
       case CONTRIBUTE_MENU.addResource:
-        return this.resources.handleAddCommand(ctx, '');
+        return this.forms.start(ctx, 'resource');
       case CONTRIBUTE_MENU.addQuiz:
         return this.interviewQuestions.handleAddCommand(ctx, '');
       case CONTRIBUTE_MENU.back:
@@ -350,9 +360,10 @@ export class MenuService {
             button.callback("📄 Eyob's CV", 'menu:resume'),
           ],
           [
+            button.callback('👥 The community', 'menu:community'),
             button.callback('🎲 Channel facts', 'fact:channel:1'),
-            button.url('Share it with a friend', shareUrl()),
           ],
+          [button.url('Share it with a friend', shareUrl())],
           ...(isAdmin
             ? [[button.callback('🛡️ Open Admin Panel', 'admin:panel')]]
             : []),

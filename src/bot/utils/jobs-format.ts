@@ -1,5 +1,6 @@
 import { Markup } from 'telegraf';
 import type { Screen } from '../portfolio/screens.js';
+import { postedLive, postedWhen } from './dates.js';
 import { CHANNEL_URL } from './menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './post-text.js';
 
@@ -38,6 +39,8 @@ export interface JobInput {
   details: string;
   deadline?: string;
   applyUrl?: string;
+  /** When it was posted at its source, if that is known. */
+  postedAt?: string;
 }
 
 export interface JobRecord {
@@ -50,7 +53,24 @@ export interface JobRecord {
   applyUrl?: string | null;
   status: string;
   channelMessageId?: number | null;
+  postedAt?: Date | null;
+  createdAt?: Date;
 }
+
+/** When the job was posted: at its source if known, otherwise here. */
+const postedAt = (job: JobRecord) => job.postedAt ?? job.createdAt;
+
+/** For a screen of the bot, which is written again each time. */
+const postedLine = (job: JobRecord) => {
+  const at = postedAt(job);
+  return at ? [`🕒 <b>Posted:</b> ${postedWhen(at)}`] : [];
+};
+
+/** For a message that stays, where Telegram keeps the time right. */
+export const postedLineLive = (job: JobRecord) => {
+  const at = postedAt(job);
+  return at ? [`🕒 <b>Posted:</b> ${postedLive(at)}`] : [];
+};
 
 export interface ApplicationRecord {
   id: number;
@@ -123,6 +143,20 @@ export function parseJobInput(
   }
 
   const [title, location, details] = parts;
+  return checkJob({
+    title,
+    location,
+    details,
+    compensation: compensationRaw,
+    deadline: deadlineRaw,
+    applyUrl: applyUrlRaw,
+  });
+}
+
+export function checkJob(
+  input: JobInput,
+): { ok: true; data: JobInput } | { ok: false; error: string } {
+  const { title, location, details } = input;
   if (!title) return { ok: false, error: 'Job title cannot be empty.' };
   if (title.length > MAX_TITLE_LENGTH) {
     return {
@@ -145,14 +179,14 @@ export function parseJobInput(
     };
   }
 
-  const compensation = compensationRaw || undefined;
+  const compensation = input.compensation || undefined;
   if (compensation && compensation.length > MAX_COMPENSATION_LENGTH) {
     return {
       ok: false,
       error: `Compensation is too long (${compensation.length}/${MAX_COMPENSATION_LENGTH} chars).`,
     };
   }
-  const deadline = deadlineRaw || undefined;
+  const deadline = input.deadline || undefined;
   if (deadline && deadline.length > MAX_DEADLINE_LENGTH) {
     return {
       ok: false,
@@ -160,7 +194,7 @@ export function parseJobInput(
     };
   }
 
-  const validatedUrl = validateApplyUrl(applyUrlRaw);
+  const validatedUrl = validateApplyUrl(input.applyUrl);
   if (!validatedUrl.ok) {
     return { ok: false, error: validatedUrl.error };
   }
@@ -174,6 +208,7 @@ export function parseJobInput(
       compensation,
       deadline,
       ...(validatedUrl.url ? { applyUrl: validatedUrl.url } : {}),
+      ...(input.postedAt ? { postedAt: input.postedAt } : {}),
     },
   };
 }
@@ -244,6 +279,7 @@ export function formatChannelJobPost(job: JobRecord): string {
     ...(job.deadline
       ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
       : []),
+    ...postedLineLive(job),
     '',
     escapeHtml(job.details),
     '',
@@ -267,6 +303,7 @@ export function formatChannelJobPostWithLink(
     ...(job.deadline
       ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
       : []),
+    ...postedLineLive(job),
     '',
     escapeHtml(job.details),
     ...(job.applyUrl
@@ -291,7 +328,8 @@ export function formatChannelOpenJobsTeaser(
   const externalCount = jobs.length - hiringCount;
   const lines = jobs.slice(0, 6).map((job) => {
     const icon = isExternalJob(job) ? '🔗' : '💼';
-    return `${icon} <b>${escapeHtml(job.title)}</b> — ${escapeHtml(job.location)}`;
+    const at = postedAt(job);
+    return `${icon} <b>${escapeHtml(job.title)}</b> — ${escapeHtml(job.location)}${at ? ` · posted ${postedLive(at)}` : ''}`;
   });
   const overflow =
     jobs.length > 6 ? [`<i>…and ${jobs.length - 6} more open roles</i>`] : [];
@@ -328,6 +366,7 @@ export function formatChannelJobTeaser(job: JobRecord): string {
     '',
     `<b>${escapeHtml(job.title)}</b>`,
     meta,
+    ...postedLineLive(job),
     '',
     external
       ? 'A new external job opportunity was shared on the bot. Tap below to view full details and get the application link!'
@@ -338,10 +377,15 @@ export function formatChannelJobTeaser(job: JobRecord): string {
   ].join('\n');
 }
 
-export function formatChannelJobClosed(job: JobRecord): string {
+export function formatChannelJobClosed(
+  job: JobRecord,
+  expired = false,
+): string {
   return [
     `🔒 <b>[CLOSED] ${escapeHtml(job.title)}</b>`,
-    '<i>This position has been filled and is no longer accepting applications.</i>',
+    expired
+      ? '<i>The deadline has passed, so applications are closed.</i>'
+      : '<i>This position has been filled and is no longer accepting applications.</i>',
     '',
     `📍 <b>Location:</b> ${escapeHtml(job.location)}`,
     ...(job.compensation
@@ -350,6 +394,7 @@ export function formatChannelJobClosed(job: JobRecord): string {
     ...(job.deadline
       ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
       : []),
+    ...postedLineLive(job),
     '',
     escapeHtml(job.details),
     '',
@@ -407,6 +452,7 @@ export function formatJobCard(
     ...(job.deadline
       ? [`🗓 <b>Deadline:</b> ${escapeHtml(job.deadline)}`]
       : []),
+    ...postedLine(job),
     '',
     escapeHtml(job.details),
   ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
@@ -446,6 +492,59 @@ export function formatJobCard(
 }
 
 const { callback, url } = Markup.button;
+
+export const MAX_MY_APPLICATIONS = 10;
+
+/** For applicants nobody decided about before the job closed. */
+export const formatNotChosen = (title: string) =>
+  `🙏 Thank you for applying for <b>${escapeHtml(title)}</b>.\n\nThis job is now closed, and you were not chosen this time. That does not mean your work is not good, so please keep applying. New jobs are in the bot every week 💚`;
+
+/** What the applicant sees, which is kinder than what the reviewer sees. */
+const myStatus = (app: { status: string; job: JobRecord }) => {
+  if (app.status === 'approved') return '✅ Approved';
+  if (app.status === 'rejected') return '🔸 Not chosen this time';
+  return app.job.status === 'closed'
+    ? '🔒 The job closed, no answer yet'
+    : '⏳ Waiting for an answer';
+};
+
+export function myApplicationsScreen(
+  apps: {
+    status: string;
+    adminComment: string | null;
+    createdAt: Date;
+    job: JobRecord;
+  }[],
+): Screen {
+  const jobs = [callback('💼 See the open jobs', 'job:home')];
+  if (apps.length === 0) {
+    return {
+      text: '📄 <b>My applications</b>\n\nYou have not sent your CV for a job here yet.',
+      buttons: [jobs],
+    };
+  }
+  return {
+    text: [
+      '📄 <b>My applications</b>',
+      ...apps.map((app) =>
+        [
+          '',
+          `<b>${escapeHtml(app.job.title)}</b>`,
+          `${myStatus(app)} · sent ${postedWhen(app.createdAt)}`,
+          ...(app.adminComment
+            ? [`💬 <i>${escapeHtml(app.adminComment.slice(0, 200))}</i>`]
+            : []),
+        ].join('\n'),
+      ),
+      '',
+      '<i>Jobs you applied for on another website are not listed here.</i>',
+    ].join('\n'),
+    buttons: [
+      ...apps.map(({ job }) => [callback(job.title, `job:view:${job.id}`)]),
+      jobs,
+    ],
+  };
+}
 
 export function jobsHomeScreen(
   counts: { hiring: number; external: number },
@@ -490,12 +589,22 @@ export function jobsHomeScreen(
         ? [[callback('📢 Tease open jobs on channel', 'job:tease_hub')]]
         : []),
       [
+        callback('📄 My applications', 'app:mine'),
+        callback('🔔 Job alerts', 'pref:open'),
+      ],
+      [
         callback('🔖 My Saved', 'bm:list'),
         url('📢 Open the channel', CHANNEL_URL),
       ],
     ],
   };
 }
+
+/** The day comes first, because phones cut long titles at the end. */
+const jobLabel = (job: JobRecord) => {
+  const at = postedAt(job);
+  return `${at ? `${postedWhen(at)} · ` : ''}${job.title} (${job.location})`;
+};
 
 export function jobsListScreen(
   kind: JobKind,
@@ -556,9 +665,7 @@ export function jobsListScreen(
         : []),
     ].join('\n'),
     buttons: [
-      ...slice.map((job) => [
-        callback(`${job.title} (${job.location})`, `job:view:${job.id}`),
-      ]),
+      ...slice.map((job) => [callback(jobLabel(job), `job:view:${job.id}`)]),
       ...pager,
       [callback(submitLabel, `job:submit:${kind}`)],
       [callback('⬅️ All job sections', 'job:home')],
