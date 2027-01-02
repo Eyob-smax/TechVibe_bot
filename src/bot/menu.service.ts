@@ -23,10 +23,15 @@ import {
   CHANNEL_URL,
   CONTRIBUTE_MENU,
   contributeKeyboard,
+  isMenuScreen,
   mainKeyboard,
   MENU,
+  MenuScreen,
+  moreButtons,
+  screenOf,
   shareUrl,
   TOPICS,
+  workButtons,
 } from './utils/menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
 
@@ -147,51 +152,78 @@ export class MenuService {
     return true;
   }
 
-  /** Opens the screen of a button under the text field. */
-  async open(ctx: Context, label: string) {
+  /** Answers a button under the text field. */
+  async press(ctx: Context, label: string) {
     // Pressing a button means the last thing asked for is no longer coming.
     this.expectations.clear(ctx);
-    switch (label) {
-      case MENU.projects:
-        this.stats.trackFrom(ctx, 'feature', 'projects');
-        return this.portfolio.sendProjects(ctx);
-      case MENU.experience:
-        this.stats.trackFrom(ctx, 'feature', 'experience');
-        return this.portfolio.sendExperience(ctx);
-      case MENU.jobs:
-        this.stats.trackFrom(ctx, 'feature', 'jobs');
+    if (label === ADMIN_MENU.recap && this.questions.isAdmin(ctx)) {
+      return this.open(ctx, 'recap');
+    }
+    const found = screenOf(label);
+    if (!found) return this.openOther(ctx, label);
+    // Only the old keyboard has this label, so this is sent once.
+    if (found.old && found.screen !== 'hide') {
+      await ctx.reply(
+        `✨ The buttons are shorter now. Everything else is in ${MENU.more}.`,
+        mainKeyboard(this.questions.isAdmin(ctx)),
+      );
+    }
+    return this.open(ctx, found.screen);
+  }
+
+  /** Opens a screen, from a button or a command. */
+  async open(ctx: Context, screen: MenuScreen) {
+    this.expectations.clear(ctx);
+    this.stats.trackFrom(ctx, 'feature', screen);
+    switch (screen) {
+      case 'jobs':
         return this.jobs.sendHome(ctx);
-      case MENU.resources:
-        this.stats.trackFrom(ctx, 'feature', 'resources');
-        return this.resources.sendHome(ctx);
-      case MENU.questions:
-        this.stats.trackFrom(ctx, 'feature', 'questions');
+      case 'questions':
         return this.daily.sendHome(ctx);
-      case MENU.posts:
-        this.stats.trackFrom(ctx, 'feature', 'posts');
-        return this.sendPosts(ctx);
-      case MENU.articles:
-        this.stats.trackFrom(ctx, 'feature', 'articles');
-        return this.sendTopics(ctx);
-      case MENU.ask:
-        this.stats.trackFrom(ctx, 'feature', 'ask');
-        return this.questions.prompt(ctx);
-      case MENU.contribute:
+      case 'resources':
+        return this.resources.sendHome(ctx);
+      case 'work':
+        await ctx.reply(
+          '👤 Eyob is a full-stack engineer, backend focused.\n\nWhat do you want to see?',
+          workButtons(),
+        );
+        return;
+      case 'contribute':
         return this.sendContributeMenu(ctx);
-      case MENU.saved:
-        this.stats.trackFrom(ctx, 'feature', 'saved');
+      case 'more':
+        await ctx.reply(
+          '☰ What else do you want to open?\n\nYou can also type any topic, like Docker, to find articles.',
+          moreButtons(),
+        );
+        return;
+      case 'projects':
+        return this.portfolio.sendProjects(ctx);
+      case 'experience':
+        return this.portfolio.sendExperience(ctx);
+      case 'posts':
+        return this.sendPosts(ctx);
+      case 'articles':
+        return this.sendTopics(ctx);
+      case 'ask':
+        return this.questions.prompt(ctx);
+      case 'saved':
         return this.bookmarks.sendSaved(ctx);
-      case MENU.recap:
-        this.stats.trackFrom(ctx, 'feature', 'recap');
+      case 'recap':
         return this.recap.sendRecap(ctx);
-      case MENU.about:
+      case 'about':
         return this.sendAbout(ctx);
-      case MENU.hide:
+      case 'hide':
         await ctx.reply(
           '🔽 Menu hidden. Tap /menu anytime to bring the buttons back.',
           Markup.removeKeyboard(),
         );
         return;
+    }
+  }
+
+  /** The buttons of the Contribute and admin keyboards. */
+  private async openOther(ctx: Context, label: string) {
+    switch (label) {
       case CONTRIBUTE_MENU.submitJob:
         return this.jobs.handlePostJobCommand(ctx, '');
       case CONTRIBUTE_MENU.addResource:
@@ -247,6 +279,12 @@ export class MenuService {
       await ctx.editMessageText(screen.text, screen.extra);
       return true;
     }
+    const target = /^menu:go:(\w+)$/.exec(data)?.[1];
+    if (target && isMenuScreen(target)) {
+      await ctx.answerCbQuery();
+      await this.open(ctx, target);
+      return true;
+    }
     if (data === 'menu:about') {
       await ctx.answerCbQuery();
       const { text, extra } = await this.aboutScreen(
@@ -268,7 +306,6 @@ export class MenuService {
     }
     if (data === 'menu:resume') {
       await ctx.answerCbQuery();
-      this.stats.trackFrom(ctx, 'feature', 'resume');
       await this.portfolio.sendResume(ctx);
       return true;
     }

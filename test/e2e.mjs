@@ -796,7 +796,7 @@ try {
       );
       assert.match(welcome[0].text, /Welcome/);
       assert.match(welcome[0].text, /Built by @devwitheyob/);
-      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 13);
+      assert.equal(welcome[0].reply_markup.keyboard.flat().length, 6);
       assert.equal(welcome[0].reply_markup.is_persistent, undefined);
       assert.ok(welcome[1].reply_markup.inline_keyboard.length);
     },
@@ -815,15 +815,59 @@ try {
         await settle();
         message('Projects', { from });
         const calls = await settle();
-        assert.equal(calls.length, 1); // The button was not taken as a question.
-        assert.match(calls[0].text, /Pick a group/);
+        // The button was not taken as a question, and the old keyboard it is
+        // on is replaced.
+        assert.equal(calls.length, 2);
+        assert.equal(calls[0].reply_markup.keyboard.flat().length, 6);
+        assert.match(calls[1].text, /Pick a group/);
       },
     'a Telegram problem does not lock subscribers out': async () => {
       memberFails = true;
-      message('Projects', { from: 21 });
+      message('/projects', { from: 21 });
       const [screen] = await settle();
       memberFails = false;
       assert.match(screen.text, /Pick a group/);
+    },
+    'More and the old buttons open every screen': async () => {
+      // Every inline button under the two new screens leads somewhere.
+      for (const [label, count] of [
+        ['☰ More', 11],
+        ["👤 Eyob's Work & CV", 3],
+      ]) {
+        message(label);
+        const [screen] = await settle();
+        const buttons = screen.reply_markup.inline_keyboard.flat();
+        assert.equal(buttons.length, count);
+        for (const { text, callback_data } of buttons) {
+          callback(5, callback_data, sent(screen));
+          const calls = await settle();
+          assert.ok(
+            calls.some((c) => /^(send|edit)/.test(c.method)),
+            text,
+          );
+        }
+      }
+      // Phones that still show the long keyboard get the short one, once.
+      for (const label of [
+        'Jobs',
+        'Resources',
+        'Interview Questions',
+        '🔖 My Saved',
+        '🗓 Weekly Recap',
+        'Find an Article',
+        'Last 5 Posts',
+        'Projects',
+        'Experience & Resume',
+        'Ask Eyob',
+        'ℹ️ About',
+      ]) {
+        message(label);
+        const calls = await settle();
+        assert.equal(calls.length, 2, label);
+        assert.equal(calls[0].reply_markup.keyboard.flat().length, 6, label);
+      }
+      message('/menu');
+      await settle();
     },
     'every bottom button answers, and facts change in place': async () => {
       message('/start');
@@ -869,16 +913,16 @@ try {
         message('⬅️ Back', { from: 5 });
         const [back] = await settle();
         assert.match(back.text, /Built by @devwitheyob/);
-        assert.equal(back.reply_markup.keyboard.flat().length, 13);
+        assert.equal(back.reply_markup.keyboard.flat().length, 6);
 
         // User can hide the bottom keyboard and bring it back with /menu.
-        message('🔽 Hide Menu', { from: 5 });
-        const [hidden] = await settle();
+        callback(5, 'menu:go:hide', sent({ chat_id: 5, text: 'x' }));
+        const hidden = (await settle()).at(-1);
         assert.equal(hidden.reply_markup.remove_keyboard, true);
         assert.match(hidden.text, /\/menu/);
         message('/menu', { from: 5 });
         const [reopened] = await settle();
-        assert.equal(reopened.reply_markup.keyboard.flat().length, 13);
+        assert.equal(reopened.reply_markup.keyboard.flat().length, 6);
 
         // Non-admin cannot access /admin or admin bottom buttons.
         message('/admin', { from: 5 });
@@ -899,7 +943,7 @@ try {
         message('⬅️ Back', { from: ADMIN });
         const [adminBack] = await settle();
         assert.ok(
-          adminBack.reply_markup.keyboard.flat().includes('📊 Bot Stats'),
+          adminBack.reply_markup.keyboard.flat().includes('🛡️ Admin Panel'),
         );
 
         // Non-admin cannot toggle activity alerts; admin toggles PAUSED -> ON.
@@ -947,7 +991,7 @@ try {
       assert.deepEqual(await press('pf:here', shown), []);
     },
     'experience, skills and contact share one message': async () => {
-      message('Experience & Resume');
+      message('/experience');
       const [home] = await settle();
       const buttons = home.reply_markup.inline_keyboard.flat();
       for (const { text, callback_data } of buttons) {
@@ -1011,8 +1055,10 @@ try {
         /1\. News 6 &lt;3\n<a href="https:\/\/t\.me\/devwitheyob\/6"/,
       );
       assert.doesNotMatch(text, /News 1|TechVibe/);
-      message('Find an Article');
-      const [{ reply_markup }] = await settle();
+      message('/menu');
+      await settle();
+      callback(5, 'menu:go:articles', sent({ chat_id: 5, text: 'x' }));
+      const [, { reply_markup }] = await settle();
       const topics = reply_markup.inline_keyboard.flat();
       const topic = topics.find((t) => t.text === 'Go');
       callback(5, topic.callback_data, sent({ chat_id: 5, text: 'x' }));
@@ -1046,7 +1092,7 @@ try {
       assert.match((await settle())[0].text, /Paste the link/);
       message('videos | Event Loop | https://youtu.be/abc', { from: ADMIN });
       assert.match((await settle())[0].text, /Saved resource #2/);
-      message('Resources');
+      message('/resources');
       const [home] = await settle();
       assert.match(home.text, /2 curated resources/);
       callback(5, 'res:cat:books:0', sent(home));
@@ -1271,7 +1317,7 @@ try {
         );
 
         // Approved resource is now visible under Resources -> Links.
-        message('Resources', { from: 5 });
+        message('📚 Resources', { from: 5 });
         const [resHome] = await settle();
         callback(5, 'res:cat:links:0', sent(resHome));
         const linksScreen = (await settle()).find(
@@ -1991,7 +2037,7 @@ try {
         await settle();
 
         // 3. Save a resource (DDIA in books) from category view.
-        message('Resources', { from: 5 });
+        message('📚 Resources', { from: 5 });
         const [resHome] = await settle();
         callback(5, 'res:cat:books:0', sent(resHome, 202));
         const resCatMsg = (await settle()).find(
@@ -2621,7 +2667,7 @@ try {
         assert.equal(emptyTitleRes.status, 400);
 
         // 2. Non-admin (fresh user 12) taps Share a Job Link (External): missing link is rejected, valid link queues for approval.
-        message('Jobs', { from: 12 });
+        message('💼 Jobs', { from: 12 });
         const [jobsHome] = await settle();
         assert.match(jobsHome.text, /Hiring Here \(CV in Bot\)/);
         assert.match(jobsHome.text, /Shared Job Links \(External\)/);

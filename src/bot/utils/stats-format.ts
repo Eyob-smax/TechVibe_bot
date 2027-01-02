@@ -54,7 +54,7 @@ const FEATURE_LABELS: Record<string, string> = {
   resume: 'Resume PDF',
   jobs: 'Jobs',
   resources: 'Resources',
-  questions: 'Interview Questions',
+  questions: 'Daily Questions',
   posts: 'Last 5 Posts',
   articles: 'Find an Article',
   article_search: 'Article searches',
@@ -66,6 +66,10 @@ const FEATURE_LABELS: Record<string, string> = {
   add_resource: 'Add a Resource',
   contribute: 'Contribute menu',
   ask: 'Ask Eyob button',
+  work: "Eyob's Work & CV",
+  more: 'More menu',
+  about: 'About',
+  hide: 'Hide Menu',
 };
 
 export function activityLabel(
