@@ -35,7 +35,7 @@ describe('thanking contributors', () => {
 
   it('escapes the title of what went live', () => {
     expect(thanksForPublished('interview_question', 'a < b')).toContain(
-      'Your interview question is now live in Interview Questions:\n\n<b>a &lt; b</b>',
+      'Your interview question is approved and will be one of the daily questions soon:\n\n<b>a &lt; b</b>',
     );
   });
 });
