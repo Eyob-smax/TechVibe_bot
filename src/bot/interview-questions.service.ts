@@ -154,6 +154,7 @@ export class InterviewQuestionsService {
     });
     if (!checked.ok) {
       await ctx.reply(checked.error);
+      await this.submissions.reportFailedAttempt(ctx, 'interview_question');
       return true;
     }
     if (this.questions.isAdmin(ctx)) {
@@ -192,6 +193,7 @@ export class InterviewQuestionsService {
     const parsed = parseQuestionInput(raw);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
+      await this.submissions.reportFailedAttempt(ctx, 'interview_question');
       return;
     }
     if (this.questions.isAdmin(ctx)) {

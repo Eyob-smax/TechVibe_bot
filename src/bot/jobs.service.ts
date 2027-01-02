@@ -140,6 +140,7 @@ export class JobsService {
     const parsed = parseJobInput(args);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
+      await this.submissions.reportFailedAttempt(ctx, 'job');
       return;
     }
     if (this.questions.isAdmin(ctx)) {
@@ -390,18 +391,21 @@ export class JobsService {
       const parsed = parseJobInput(text);
       if (!parsed.ok) {
         await ctx.reply(parsed.error);
+        await this.submissions.reportFailedAttempt(ctx, 'job');
         return true;
       }
       if (expected.mode === 'external' && !parsed.data.applyUrl) {
         await ctx.reply(
           'Please include a valid http:// or https:// application link for a shared job link.',
         );
+        await this.submissions.reportFailedAttempt(ctx, 'job');
         return true;
       }
       if (expected.mode === 'hiring' && parsed.data.applyUrl) {
         await ctx.reply(
           'That includes an external apply link. Use "🔗 Share a Job Link (External)" for off-bot applications, or remove the link to receive CVs in the bot.',
         );
+        await this.submissions.reportFailedAttempt(ctx, 'job');
         return true;
       }
       if (this.questions.isAdmin(ctx)) {
