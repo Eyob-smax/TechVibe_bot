@@ -5,8 +5,6 @@ import type { ExpectationsService } from './expectations.service.js';
 import { InterviewQuestionsController } from './interview-questions.controller.js';
 import { InterviewQuestionsService } from './interview-questions.service.js';
 import type { QuestionsService } from './questions.service.js';
-import type { ReferralsService } from './referrals.service.js';
-import type { StatsService } from './stats.service.js';
 import type { SubmissionsService } from './submissions.service.js';
 
 function makeController() {
@@ -55,9 +53,7 @@ function makeController() {
     database,
     {} as ExpectationsService,
     {} as QuestionsService,
-    {} as ReferralsService,
     {} as SubmissionsService,
-    {} as StatsService,
   );
   return { controller: new InterviewQuestionsController(service) };
 }

@@ -6,7 +6,6 @@ import { DatabaseService } from '../database/database.service.js';
 import { StatsService } from './stats.service.js';
 import { isChannel } from './utils/channel.js';
 import {
-  FREE_PREVIEW_COUNT,
   hashInvitedUser,
   REQUIRED_INVITES,
 } from './utils/interview-question.js';
@@ -27,36 +26,6 @@ export class ReferralsService {
     private readonly stats: StatsService,
   ) {
     this.channelId = config.getOrThrow<string>('CHANNEL_ID').trim();
-  }
-
-  async inviteCount(userId: number): Promise<number> {
-    const referral = await this.database.referral.findUnique({
-      where: { userId: BigInt(userId) },
-      select: { _count: { select: { joins: true } } },
-    });
-    return referral?._count.joins ?? 0;
-  }
-
-  async getOrCreateInvite(
-    userId: number,
-  ): Promise<{ inviteUrl: string; count: number }> {
-    const existing = await this.database.referral.findUnique({
-      where: { userId: BigInt(userId) },
-      select: { inviteUrl: true, _count: { select: { joins: true } } },
-    });
-    if (existing) {
-      return { inviteUrl: existing.inviteUrl, count: existing._count.joins };
-    }
-
-    const { invite_link: inviteUrl } =
-      await this.bot.telegram.createChatInviteLink(this.channelId, {
-        name: `ref-${userId}`,
-      });
-    const created = await this.database.referral.create({
-      data: { userId: BigInt(userId), inviteUrl },
-      select: { inviteUrl: true },
-    });
-    return { inviteUrl: created.inviteUrl, count: 0 };
   }
 
   async onChatMember(ctx: Context) {
@@ -101,12 +70,9 @@ export class ReferralsService {
       try {
         await this.bot.telegram.sendMessage(
           Number(referral.userId),
-          `🎉 ${REQUIRED_INVITES} friends joined through your link! All Interview Questions are now unlocked.`,
+          `🎉 ${REQUIRED_INVITES} friends joined through your link! Thank you for bringing them 💚`,
           Markup.inlineKeyboard([
-            Markup.button.callback(
-              '▶️ Continue Interview Questions',
-              `iq:q:${FREE_PREVIEW_COUNT}`,
-            ),
+            Markup.button.callback("🎯 Today's interview questions", 'dq:home'),
           ]),
         );
       } catch (error) {

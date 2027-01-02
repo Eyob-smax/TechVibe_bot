@@ -74,7 +74,7 @@ export function activityLabel(
 ): string | undefined {
   if (event === 'feature') return FEATURE_LABELS[target] ?? target;
   if (event === 'resource_cat') return `Resources (${target})`;
-  if (event === 'quiz_played') return 'Quiz polls played';
+  if (event === 'quiz_played') return 'Daily questions answered';
   if (event === 'ask_sent') return 'Anonymous questions sent';
   if (event === 'job_applied') return 'Job applications';
   if (event === 'referral_unlock') return 'Referral unlocks';
@@ -191,7 +191,7 @@ export function formatStatsReport(report: StatsReport): string {
       count,
     })),
     ...(report.quizPlayed > 0
-      ? [{ name: 'Quiz polls played', count: report.quizPlayed }]
+      ? [{ name: 'Daily questions answered', count: report.quizPlayed }]
       : []),
     ...(report.askSent > 0
       ? [{ name: 'Anonymous questions sent', count: report.askSent }]
