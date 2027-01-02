@@ -1180,85 +1180,34 @@ try {
       message('/delresource 2', { from: ADMIN });
       assert.match((await settle())[0].text, /found no resource #2/);
     },
-    'interview questions unlock after inviting 2 distinct friends':
-      async () => {
-        message('/delquestion 1');
-        assert.ok(
-          (await settle()).every((c) =>
-            /do not know that command/.test(c.text),
-          ),
+    'the admin adds and removes interview questions': async () => {
+      message('/delquestion 1');
+      assert.ok(
+        (await settle()).every((c) => /do not know that command/.test(c.text)),
+      );
+      for (let i = 1; i <= 4; i++) {
+        message(
+          `/addquestion Question ${i}?\n- Wrong\n- Right ${i} *\n> Because ${i}`,
+          { from: ADMIN },
         );
-        for (let i = 1; i <= 4; i++) {
-          message(
-            `/addquestion Question ${i}?\n- Wrong\n- Right ${i} *\n> Because ${i}`,
-            { from: ADMIN },
-          );
-          assert.match((await settle())[0].text, new RegExp(`#${i}`));
-        }
-        // 5th question added by sending a native Telegram Quiz Poll directly.
-        message(undefined, {
-          from: ADMIN,
-          poll: {
-            type: 'quiz',
-            question: 'Question 5?',
-            options: [{ text: 'No' }, { text: 'Yes' }],
-            correct_option_id: 1,
-            explanation: 'Because 5',
-          },
-        });
-        assert.match((await settle())[0].text, /#5 \(5 total\)/);
-        // Follower sees 3 free + lock for the remaining 2.
-        message('Interview Questions');
-        const [home] = await settle();
-        assert.match(home.text, /first <b>3<\/b> for free/);
-        assert.match(home.text, /0\/2 joined/);
-        for (let idx = 0; idx < 3; idx++) {
-          callback(5, `iq:q:${idx}`, sent(home));
-          const poll = (await settle()).find((c) => c.method === 'sendPoll');
-          assert.equal(poll.type, 'quiz');
-          assert.equal(poll.question, `Question ${idx + 1}?`);
-          assert.equal(poll.correct_option_id, 1);
-          assert.equal(poll.explanation, `Because ${idx + 1}`);
-          const btn = poll.reply_markup.inline_keyboard[0][0].callback_data;
-          assert.equal(btn, idx < 2 ? `iq:q:${idx + 1}` : 'iq:lock');
-        }
-        // Direct access to question 4 while locked shows the invite link, not the poll.
-        callback(5, 'iq:q:3', sent(home));
-        const lockedCalls = await settle();
-        assert.equal(
-          lockedCalls.some((c) => c.method === 'sendPoll'),
-          false,
-        );
-        const lockMsg = lockedCalls.find((c) => c.method === 'sendMessage');
-        assert.match(lockMsg.text, /https:\/\/t\.me\/\+ref-5/);
-        assert.match(lockMsg.text, /0\/2/);
-        // Self-invite does not count.
-        const refUrl = 'https://t.me/+ref-5';
-        member('left', 'member', refUrl, CHANNEL, 5);
-        await settle();
-        callback(5, 'iq:check', sent(lockMsg));
-        assert.match((await settle())[0].text, /Still 0\/2/);
-        // Friend A joins -> 1/2. Leaving and rejoining stays 1/2.
-        member('left', 'member', refUrl, CHANNEL, 101);
-        member('member', 'left', undefined, CHANNEL, 101);
-        member('left', 'member', refUrl, CHANNEL, 101);
-        assert.deepEqual(await settle(), []);
-        callback(5, 'iq:check', sent(lockMsg));
-        assert.match((await settle())[0].text, /Still 1\/2/);
-        // Friend B joins -> 2/2 and automatic unlock DM to user 5.
-        member('left', 'member', refUrl, CHANNEL, 102);
-        const unlockDm = (await settle()).find(
-          (c) => c.method === 'sendMessage' && c.chat_id === 5,
-        );
-        assert.match(unlockDm?.text ?? '', /unlocked/i);
-        // Question 4 is now accessible.
-        callback(5, 'iq:q:3', sent(home));
-        const q4 = (await settle()).find((c) => c.method === 'sendPoll');
-        assert.equal(q4.question, 'Question 4?');
-        // Admin can always delete a question.
-        message('/delquestion 5', { from: ADMIN });
-        assert.match((await settle())[0].text, /Deleted interview question #5/);
-      },
+        assert.match((await settle())[0].text, new RegExp(`#${90 + i} `));
+      }
+      // 5th question added by sending a native Telegram Quiz Poll directly.
+      message(undefined, {
+        from: ADMIN,
+        poll: {
+          type: 'quiz',
+          question: 'Question 5?',
+          options: [{ text: 'No' }, { text: 'Yes' }],
+          correct_option_id: 1,
+          explanation: 'Because 5',
+        },
+      });
+      assert.match((await settle())[0].text, /#95 \(95 total\)/);
+      // Admin can always delete a question.
+      message('/delquestion 95', { from: ADMIN });
+      assert.match((await settle())[0].text, /Deleted interview question #95/);
+    },
     'community submissions require admin verification and approval':
       async () => {
         // 1. Non-admin /addresource queues a pending submission, not a live Resource.
@@ -1359,7 +1308,12 @@ try {
         const qCard = qCalls.find((c) => c.chat_id === ADMIN);
         assert.match(qCard.text, /Interview question submission #3/);
         assert.match(qCard.text, /✅ Yep/);
-        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '4');
+        assert.equal(
+          sql(
+            'SELECT count(*) FROM "InterviewQuestion" WHERE position IS NULL',
+          ),
+          '4',
+        );
 
         // Non-admin regular (non-quiz) poll gets corrected without bothering admin.
         message(undefined, {
@@ -1398,7 +1352,12 @@ try {
         // Admin approves submission #3 (text question).
         callback(ADMIN, 'sub:approve:3', sent(qCard));
         await settle();
-        assert.equal(sql('SELECT count(*) FROM "InterviewQuestion"'), '5');
+        assert.equal(
+          sql(
+            'SELECT count(*) FROM "InterviewQuestion" WHERE position IS NULL',
+          ),
+          '5',
+        );
 
         // 7. Submission with a secret is rejected immediately without notifying admin.
         const secret = 'ghp_' + 'a1'.repeat(18);
@@ -1455,7 +1414,6 @@ try {
       assert.match(statsMsg.text, /Performance &amp; Health/);
       assert.match(statsMsg.text, /DB ping:/);
       assert.match(statsMsg.text, /Updates:/);
-      assert.match(statsMsg.text, /Quiz polls played:/);
 
       callback(ADMIN, 'stats:all', sent(statsMsg));
       const allEdit = (await settle()).find(
@@ -3087,6 +3045,125 @@ try {
         message('/applications', { from: 34 });
         assert.match((await settle())[0].text, /Not chosen this time/);
       },
+    'three questions a day, once each, with a streak and a leaderboard':
+      async () => {
+        const press = (from, data, text = 'x') =>
+          callback(from, data, sent({ chat_id: from, text }));
+        message('/start daily', { from: 41 });
+        const [home] = await settle();
+        assert.match(home.text, /3 real interview questions a day/);
+        assert.doesNotMatch(home.text, /Admin/);
+
+        /** Answers all three, the first `right` of them correctly. */
+        const play = async (from, right) => {
+          press(from, 'dq:go');
+          let [, screen] = await settle();
+          const last = [];
+          for (let i = 0; i < 3; i++) {
+            assert.match(screen.text, new RegExp(`Question ${i + 1} of 3`));
+            const buttons = screen.reply_markup.inline_keyboard.flat();
+            assert.equal(buttons.length, 4);
+            const id = buttons[0].callback_data.split(':')[2];
+            const answer = Number(
+              sql(
+                `SELECT "correctOptionId" FROM "InterviewQuestion" WHERE id = ${id}`,
+              ),
+            );
+            const choice = i < right ? answer : (answer + 1) % 4;
+            press(from, `dq:a:${id}:${choice}`);
+            // A second tap, here even on another answer, changes nothing.
+            press(from, `dq:a:${id}:${answer}`);
+            const calls = await settle();
+            const edit = calls.find((c) => c.method === 'editMessageText');
+            assert.match(edit.text, i < right ? /Right!/ : /Not this time/);
+            assert.match(edit.text, /✅ <b>/);
+            assert.match(edit.text, /💡 .*list of interview questions/s);
+            assert.ok(calls.some((c) => /already answered/.test(c.text)));
+            last.push(...calls);
+            if (i < 2) {
+              press(from, 'dq:go');
+              [, screen] = await settle();
+            }
+          }
+          const results = last.filter((c) => /🏁/.test(c.text));
+          assert.equal(results.length, 1);
+          return results[0];
+        };
+        const perfect = await play(41, 3);
+        assert.match(perfect.text, /3 of 3 right/);
+        assert.match(perfect.text, /Streak: <b>1 day<\/b>/);
+        assert.ok(perfect.message_effect_id);
+        const first = sql(
+          `SELECT string_agg("questionId"::text, ',' ORDER BY "questionId") FROM "QuizAnswer" WHERE "userId" = 41`,
+        );
+        const worse = await play(42 + 100, 1);
+        assert.match(worse.text, /1 of 3 right/);
+        assert.match(worse.text, /Streak: <b>1 day<\/b>/);
+        assert.equal(worse.message_effect_id, undefined);
+        // The same questions for everyone, and nothing more today.
+        assert.equal(
+          sql(
+            `SELECT string_agg("questionId"::text, ',' ORDER BY "questionId") FROM "QuizAnswer" WHERE "userId" = 142`,
+          ),
+          first,
+        );
+        press(41, 'dq:go');
+        assert.match((await settle()).at(-1).text, /You finished today/);
+        press(41, 'dq:a:90:0');
+        assert.match((await settle())[0].text, /has closed/);
+
+        message('/leaderboard', { from: 142 });
+        const [board] = await settle();
+        assert.match(board.text, /🥇 Abebe: 3 of 3 right\n<b>🥈 Abebe: 1 of 3/);
+        press(41, 'dq:name:week', '🏆 Leaderboard');
+        await settle();
+        message('/leaderboard', { from: 142 });
+        assert.match((await settle())[0].text, /🥇 🙈 Hidden: 3 of 3/);
+
+        // Nobody can read the answers of today from outside.
+        const open = await (
+          await fetch('http://127.0.0.1:19500/interview-questions')
+        ).json();
+        assert.deepEqual(open, []);
+
+        // Yesterday's finished day makes it two in a row today.
+        sql(
+          `UPDATE "QuizPlayer" SET "lastDay" = to_char(now() at time zone 'Africa/Addis_Ababa' - interval '1 day', 'YYYY-MM-DD') WHERE "userId" = 142`,
+        );
+        sql(`DELETE FROM "QuizAnswer" WHERE "userId" = 142`);
+        assert.match((await play(142, 0)).text, /Streak: <b>2 days<\/b>/);
+
+        // Three days' play by two people, second taps not counted.
+        message('/stats', { from: ADMIN });
+        assert.match(
+          (await settle())[0].text,
+          /Daily questions answered: <b>9<\/b>/,
+        );
+      },
+    'only the admin can invite people to the daily questions': async () => {
+      const on = (from) => sent({ chat_id: from, text: 'x' });
+      callback(5, 'dq:send:invite', on(5));
+      callback(5, 'dq:send:channel', on(5));
+      assert.deepEqual(
+        (await settle()).map((c) => c.method),
+        ['answerCallbackQuery', 'answerCallbackQuery'],
+      );
+      message('/daily', { from: ADMIN });
+      assert.match((await settle())[0].text, /Admin: \d+ questions left/);
+      callback(ADMIN, 'dq:ask:invite', on(ADMIN));
+      const asked = (await settle()).at(-1);
+      assert.match(asked.text, /Send this to \d+ people/);
+      callback(ADMIN, 'dq:send:invite', on(ADMIN));
+      callback(ADMIN, 'dq:send:invite', on(ADMIN));
+      const calls = await settle();
+      const invited = calls
+        .filter((c) => c.method === 'sendMessage' && /New: 3/.test(c.text))
+        .map((c) => c.chat_id);
+      assert.ok(invited.length > 0);
+      assert.equal(new Set(invited).size, invited.length);
+      // Not the people who already play.
+      assert.ok(!invited.includes(41) && !invited.includes(142));
+    },
     'it stops cleanly': async () => {
       bot.kill('SIGTERM');
       await within(bot.exited, 'shutdown');
