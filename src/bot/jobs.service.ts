@@ -27,21 +27,26 @@ import {
   formatChannelJobTeaser,
   formatChannelOpenJobsTeaser,
   formatJobCard,
+  formatNotChosen,
   formatPositionFilled,
   isExternalJob,
   JobInput,
   JobKind,
+  JobRecord,
   jobKindOf,
   jobShareUrl,
   jobsHomeScreen,
   jobsListScreen,
   MAX_COMMENT_LENGTH,
+  MAX_MY_APPLICATIONS,
   MAX_NOTE_LENGTH,
+  myApplicationsScreen,
   parseJobInput,
   statusBadge,
   validateApplyUrl,
   validateCvDocument,
 } from './utils/jobs-format.js';
+import { takePostedLine } from './utils/dates.js';
 import { CHANNEL_URL, mainKeyboard } from './utils/menu-buttons.js';
 import { findSecret } from './utils/post-rules.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -52,12 +57,6 @@ const HTML = {
 };
 
 const UNKNOWN_COMMAND = 'I do not know that command. Try /help.';
-
-const HIRING_JOB_PROMPT =
-  '💼 <b>Post a Direct Hiring Job (Receive CVs in Bot)</b>\n\nSend the details in this format:\n\ntitle | location | details | compensation (optional) | deadline (optional)\n\nExample:\nBackend Intern | Remote | Build NestJS & Postgres APIs | Paid | Jan 30';
-
-const EXTERNAL_JOB_PROMPT =
-  '🔗 <b>Share a Job Link (External Application)</b>\n\nSend the details with an http(s) application link:\n\ntitle | location | details | apply_link\n<i>or</i>\ntitle | location | details | compensation | deadline | apply_link\n\nExample:\nFrontend Dev | Remote | Build React apps | https://example.com/apply';
 
 const { callback, url } = Markup.button;
 
@@ -78,6 +77,8 @@ export class JobsService {
   private readonly channelId: string;
   private readonly publishing = new Set<number>();
   private readonly deciding = new Set<number>();
+  /** Jobs whose waiting applicants are being told right now. */
+  private readonly answering = new Set<number>();
   private teasingHub = false;
 
   constructor(
@@ -137,35 +138,30 @@ export class JobsService {
       );
       return;
     }
-    const parsed = parseJobInput(args);
-    if (!parsed.ok) {
-      await ctx.reply(parsed.error);
+    await this.receiveText(ctx, args);
+  }
+
+  /** A job written on one line. */
+  async receiveText(ctx: Context, text: string, mode?: JobKind) {
+    const parsed = parseJobInput(text);
+    const problem = !parsed.ok
+      ? parsed.error
+      : mode === 'external' && !parsed.data.applyUrl
+        ? 'Please include a valid http:// or https:// application link for a shared job link.'
+        : mode === 'hiring' && parsed.data.applyUrl
+          ? 'That includes an external apply link. Use "🔗 Share a Job Link (External)" for off-bot applications, or remove the link to receive CVs in the bot.'
+          : undefined;
+    if (!parsed.ok || problem) {
+      await ctx.reply(problem!);
       await this.submissions.reportFailedAttempt(ctx, 'job');
       return;
     }
-    if (this.questions.isAdmin(ctx)) {
-      await this.createDraftPreview(ctx, parsed.data);
-    } else {
-      await this.submissions.submitJob(ctx, parsed.data);
-    }
+    await this.receive(ctx, parsed.data);
   }
 
-  private async promptJobSubmission(ctx: Context, mode: JobKind) {
-    this.expectations.set(ctx, { kind: 'post_job', mode });
-    const base = mode === 'external' ? EXTERNAL_JOB_PROMPT : HIRING_JOB_PROMPT;
-    const prompt = this.questions.isAdmin(ctx)
-      ? base
-      : `${base}\n\nSubmissions go to Eyob for approval before going live.`;
-    await ctx.reply(prompt, {
-      ...HTML,
-      reply_markup: {
-        force_reply: true,
-        input_field_placeholder:
-          mode === 'external'
-            ? 'title | location | details | https://...'
-            : 'title | location | details | pay | deadline',
-      },
-    });
+  async receive(ctx: Context, data: JobInput) {
+    if (this.questions.isAdmin(ctx)) await this.createDraftPreview(ctx, data);
+    else await this.submissions.submitJob(ctx, data);
   }
 
   private canManageJob(
@@ -269,11 +265,165 @@ export class JobsService {
         `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.\n\nChoose what to do with the channel post:`,
         Markup.inlineKeyboard(this.channelCloseButtons(id)),
       );
+    } else {
+      await ctx.reply(
+        `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.`,
+      );
+    }
+    await this.offerToAnswerWaiting(job, ctx.from?.id);
+  }
+
+  /**
+   * After a job closes, some applicants may still be waiting. Shows whoever
+   * closed it what they would be told. Nothing is sent without the button.
+   */
+  private async offerToAnswerWaiting(
+    job: { id: number; title: string },
+    managerId = this.adminId,
+  ) {
+    try {
+      const waiting = await this.database.jobApplication.count({
+        where: { jobId: job.id, status: 'pending' },
+      });
+      if (waiting === 0) return;
+      const people = waiting === 1 ? '1 person' : `${waiting} people`;
+      await this.bot.telegram.sendMessage(
+        managerId,
+        `⏳ <b>${people} still waiting for an answer</b> about ${escapeHtml(job.title)} (Job #${job.id}).\n\nI can send them this:\n\n<blockquote>${formatNotChosen(job.title)}</blockquote>\n\nIf you want to choose someone first, use /applicants ${job.id}.`,
+        {
+          ...HTML,
+          ...Markup.inlineKeyboard([
+            [callback(`📨 Send it to ${people}`, `job:answer:${job.id}`)],
+            [callback('Not now', `job:later:${job.id}`)],
+          ]),
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not ask about applicants of job #${job.id}: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  private async answerWaiting(ctx: Context, jobId: number) {
+    const job = await this.database.job.findUnique({ where: { id: jobId } });
+    if (!job || !this.canManageJob(ctx, job)) {
+      await ctx.answerCbQuery();
       return;
     }
-    await ctx.reply(
-      `🔒 Closed job #${id} (${job.title}). No new applications will be accepted.`,
+    if (job.status !== 'closed') {
+      await ctx.answerCbQuery('Close the job first.', { show_alert: true });
+      return;
+    }
+    if (this.answering.has(jobId)) {
+      await ctx.answerCbQuery('Already sending...');
+      return;
+    }
+    this.answering.add(jobId);
+    try {
+      await ctx.answerCbQuery('Sending...');
+      await ctx.editMessageReplyMarkup(undefined).catch(() => undefined);
+      const waiting = await this.database.jobApplication.findMany({
+        where: { jobId, status: 'pending' },
+        select: { id: true, applicantId: true },
+      });
+      const message = formatNotChosen(job.title);
+      let told = 0;
+      let unreachable = 0;
+      for (const { id, applicantId } of waiting) {
+        // Someone may have decided about this one in the meantime.
+        const { count } = await this.database.jobApplication.updateMany({
+          where: { id, status: 'pending' },
+          data: { status: 'rejected', reviewedAt: new Date() },
+        });
+        if (count === 0) continue;
+        try {
+          await this.bot.telegram.sendMessage(
+            Number(applicantId),
+            message,
+            HTML,
+          );
+          told++;
+        } catch (error) {
+          unreachable++;
+          this.logger.warn(
+            `Could not answer applicant #${id}: ${errorMessage(error)}`,
+          );
+        }
+        if (waiting.length > 15) {
+          await new Promise((resolve) => setTimeout(resolve, 35));
+        }
+      }
+      this.logger.log(
+        `[Audit] action=job.answer_waiting target=${jobId} told=${told} unreachable=${unreachable}`,
+      );
+      await ctx.reply(
+        `📨 Told ${told} ${told === 1 ? 'applicant' : 'applicants'} of ${job.title}.${unreachable ? ` ${unreachable} could not be reached, because they blocked the bot or left Telegram.` : ''}`,
+      );
+    } finally {
+      this.answering.delete(jobId);
+    }
+  }
+
+  /** Everything this person applied for through the bot. */
+  async sendMyApplications(ctx: Context) {
+    this.expectations.clear(ctx);
+    const apps = await this.database.jobApplication.findMany({
+      where: { applicantId: BigInt(ctx.from?.id ?? 0) },
+      include: { job: true },
+      orderBy: { createdAt: 'desc' },
+      take: MAX_MY_APPLICATIONS,
+    });
+    const screen = myApplicationsScreen(apps);
+    await ctx.reply(screen.text, {
+      ...HTML,
+      ...Markup.inlineKeyboard(screen.buttons),
+    });
+  }
+
+  /** Closes a job whose deadline has passed, and tells whoever posted it. */
+  async closeExpired(
+    job: JobRecord & { postedById?: bigint | null },
+  ): Promise<boolean> {
+    const { count } = await this.database.job.updateMany({
+      where: { id: job.id, status: 'open' },
+      data: { status: 'closed' },
+    });
+    if (count === 0) return false;
+    this.logger.log(`[Audit] action=job.close target=${job.id} by=deadline`);
+    if (job.channelMessageId) {
+      await this.bot.telegram
+        .editMessageText(
+          this.channelId,
+          job.channelMessageId,
+          undefined,
+          formatChannelJobClosed(job, true),
+          { ...HTML, reply_markup: undefined },
+        )
+        .catch((error) => {
+          this.logger.warn(
+            `Could not mark the post of job #${job.id} closed: ${errorMessage(error)}`,
+          );
+        });
+    }
+    for (const id of applicationRecipientIds(this.adminId, job.postedById)) {
+      await this.bot.telegram
+        .sendMessage(
+          id,
+          `🔒 The deadline of <b>${escapeHtml(job.title)}</b> (Job #${job.id}) has passed, so I closed it.`,
+          HTML,
+        )
+        .catch((error) => {
+          this.logger.warn(
+            `Could not report that job #${job.id} closed: ${errorMessage(error)}`,
+          );
+        });
+    }
+    await this.offerToAnswerWaiting(
+      job,
+      job.postedById ? Number(job.postedById) : undefined,
     );
+    return true;
   }
 
   async handleApplicantsCommand(ctx: Context, args: string) {
@@ -346,9 +496,22 @@ export class JobsService {
         ),
       ]);
 
+    const waiting = apps.filter((app) => app.status === 'pending').length;
     await ctx.reply(lines.join('\n'), {
       ...HTML,
-      ...Markup.inlineKeyboard(buttons),
+      ...Markup.inlineKeyboard([
+        ...buttons,
+        ...(job.status === 'closed' && waiting > 0
+          ? [
+              [
+                callback(
+                  `📨 Answer the ${waiting} still waiting`,
+                  `job:waiting:${job.id}`,
+                ),
+              ],
+            ]
+          : []),
+      ]),
     });
   }
 
@@ -385,36 +548,6 @@ export class JobsService {
   async handleExpected(ctx: Context): Promise<boolean> {
     const expected = this.expectations.get(ctx);
     if (!expected) return false;
-
-    if (expected.kind === 'post_job') {
-      const text = (ctx.message as { text?: string } | undefined)?.text ?? '';
-      const parsed = parseJobInput(text);
-      if (!parsed.ok) {
-        await ctx.reply(parsed.error);
-        await this.submissions.reportFailedAttempt(ctx, 'job');
-        return true;
-      }
-      if (expected.mode === 'external' && !parsed.data.applyUrl) {
-        await ctx.reply(
-          'Please include a valid http:// or https:// application link for a shared job link.',
-        );
-        await this.submissions.reportFailedAttempt(ctx, 'job');
-        return true;
-      }
-      if (expected.mode === 'hiring' && parsed.data.applyUrl) {
-        await ctx.reply(
-          'That includes an external apply link. Use "🔗 Share a Job Link (External)" for off-bot applications, or remove the link to receive CVs in the bot.',
-        );
-        await this.submissions.reportFailedAttempt(ctx, 'job');
-        return true;
-      }
-      if (this.questions.isAdmin(ctx)) {
-        await this.createDraftPreview(ctx, parsed.data);
-      } else {
-        await this.submissions.submitJob(ctx, parsed.data);
-      }
-      return true;
-    }
 
     if (expected.kind === 'apply_cv') {
       await ctx.reply(
@@ -517,14 +650,6 @@ export class JobsService {
       return;
     }
 
-    if (data === 'job:submit:hiring' || data === 'job:submit:external') {
-      await ctx.answerCbQuery();
-      const mode: JobKind =
-        data === 'job:submit:external' ? 'external' : 'hiring';
-      await this.promptJobSubmission(ctx, mode);
-      return;
-    }
-
     const listMatch = /^job:list:(hiring|external):(\d+)$/.exec(data);
     if (listMatch) {
       await ctx.answerCbQuery();
@@ -569,7 +694,7 @@ export class JobsService {
     }
 
     const match =
-      /^job:(view|apply|skipnote|publish|publish_link|tease|keep|discard|close|ch_closed|ch_delete|ch_keep):(\d+)$/.exec(
+      /^job:(view|apply|skipnote|publish|publish_link|tease|keep|discard|close|ch_closed|ch_delete|ch_keep|waiting|answer|later|still):(\d+)$/.exec(
         data,
       );
     if (!match) {
@@ -597,6 +722,28 @@ export class JobsService {
     if (action === 'view') {
       await ctx.answerCbQuery();
       await this.showJob(ctx, jobId, true);
+      return;
+    }
+
+    if (action === 'answer') {
+      await this.answerWaiting(ctx, jobId);
+      return;
+    }
+
+    if (action === 'later' || action === 'still') {
+      await ctx.answerCbQuery(
+        action === 'still' ? 'Good, it stays open.' : undefined,
+      );
+      await ctx.editMessageReplyMarkup(undefined).catch(() => undefined);
+      return;
+    }
+
+    if (action === 'waiting') {
+      await ctx.answerCbQuery();
+      const job = await this.database.job.findUnique({ where: { id: jobId } });
+      if (job && this.canManageJob(ctx, job)) {
+        await this.offerToAnswerWaiting(job, ctx.from?.id);
+      }
       return;
     }
 
@@ -754,6 +901,9 @@ export class JobsService {
       } else {
         await ctx.reply(msg, HTML);
       }
+      if (job.status !== 'closed') {
+        await this.offerToAnswerWaiting(job, ctx.from?.id);
+      }
     } finally {
       this.publishing.delete(jobId);
     }
@@ -831,12 +981,20 @@ export class JobsService {
       } else {
         await ctx.reply(msg, HTML);
       }
+      if (job.status !== 'closed') {
+        await this.offerToAnswerWaiting(job, ctx.from?.id);
+      }
     } finally {
       this.publishing.delete(jobId);
     }
   }
 
   private async handleAppButton(ctx: Context, data: string) {
+    if (data === 'app:mine') {
+      await ctx.answerCbQuery();
+      await this.sendMyApplications(ctx);
+      return;
+    }
     const match =
       /^app:(approve|reject|approve_msg|reject_msg|comment|show):(\d+)$/.exec(
         data,
@@ -961,6 +1119,7 @@ export class JobsService {
         compensation: data.compensation ?? null,
         deadline: data.deadline ?? null,
         applyUrl: data.applyUrl ?? null,
+        postedAt: data.postedAt ? new Date(data.postedAt) : null,
         status: 'draft',
         postedById: BigInt(ctx.from?.id ?? this.adminId),
       },
@@ -1786,6 +1945,7 @@ export class JobsService {
     applyUrl: string | null;
     status: string;
     channelMessageId: number | null;
+    postedAt: Date | null;
     createdAt: Date;
   }) {
     const username = this.bot.botInfo?.username;
@@ -1806,6 +1966,7 @@ export class JobsService {
       channelPostLink: job.channelMessageId
         ? `${CHANNEL_URL}/${job.channelMessageId}`
         : null,
+      postedAt: job.postedAt ?? job.createdAt,
       createdAt: job.createdAt,
     };
   }
@@ -1842,7 +2003,7 @@ export class JobsService {
   async createJobApi(dto: CreateJobDto) {
     const title = dto.title.trim();
     const location = dto.location.trim();
-    const details = dto.details.trim();
+    const { details, postedAt } = takePostedLine(dto.details.trim());
     if (!title || !location || !details) {
       throw new BadRequestException(
         'title, location, and details cannot be empty.',
@@ -1875,6 +2036,7 @@ export class JobsService {
         compensation: dto.compensation?.trim() || null,
         deadline: dto.deadline?.trim() || null,
         applyUrl: checkedUrl.url ?? null,
+        postedAt: postedAt ?? null,
         status: 'open',
         channelMessageId: null,
         postedById: BigInt(this.adminId),
@@ -1996,6 +2158,7 @@ export class JobsService {
     this.logger.log(
       `[Audit] action=api.job.close target=${id} channelAction=${channelAction}`,
     );
+    if (job.status !== 'closed') await this.offerToAnswerWaiting(job);
     return this.serializeJob(updated);
   }
 

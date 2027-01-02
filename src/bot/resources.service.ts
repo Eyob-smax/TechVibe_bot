@@ -20,6 +20,7 @@ import {
   parseResourceInput,
   RESOURCE_CATEGORIES,
   ResourceCategory,
+  ResourceInput,
   resourceCategoryScreen,
   resourcesHomeScreen,
   resourceTeasePickerScreen,
@@ -29,12 +30,6 @@ const HTML = {
   parse_mode: 'HTML' as const,
   link_preview_options: { is_disabled: true },
 };
-
-const ADD_PROMPT =
-  'Send the resource in this format:\n\ncategory | title | url (optional) | note (optional)\n\nCategories: books, videos, links, interview\n\nExample:\nbooks | Designing Data-Intensive Applications | https://dataintensive.net | Best backend book';
-
-const REVIEW_NOTE =
-  '\n\nSubmissions go to Eyob for verification before appearing in Resources.';
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -265,11 +260,6 @@ export class ResourcesService {
     await ctx.answerCbQuery();
 
     if (data === 'res:here') return true;
-    if (data === 'res:add') {
-      await this.handleAddCommand(ctx, '');
-      return true;
-    }
-
     if (data === 'res:home') {
       const screen = await this.buildHomeScreen(isAdmin);
       try {
@@ -289,32 +279,6 @@ export class ResourcesService {
     if (!category) return true;
     this.stats.trackFrom(ctx, 'resource_cat', category);
     await this.sendCategory(ctx, category, Number(match[2]) || 0, true);
-    return true;
-  }
-
-  async handleAddCommand(ctx: Context, args: string) {
-    if (!args) {
-      this.expectations.set(ctx, { kind: 'resource' });
-      const prompt = this.questions.isAdmin(ctx)
-        ? ADD_PROMPT
-        : `${ADD_PROMPT}${REVIEW_NOTE}`;
-      await ctx.reply(prompt, {
-        link_preview_options: { is_disabled: true },
-        reply_markup: {
-          force_reply: true,
-          input_field_placeholder: 'category | title | url | note',
-        },
-      });
-      return;
-    }
-    await this.save(ctx, args);
-  }
-
-  async handleExpected(ctx: Context): Promise<boolean> {
-    const expected = this.expectations.get(ctx);
-    if (expected?.kind !== 'resource') return false;
-    const text = (ctx.message as { text?: string } | undefined)?.text ?? '';
-    await this.save(ctx, text);
     return true;
   }
 
@@ -342,29 +306,34 @@ export class ResourcesService {
     }
   }
 
-  private async save(ctx: Context, raw: string) {
+  /** A resource written on one line. */
+  async receiveText(ctx: Context, raw: string) {
     const parsed = parseResourceInput(raw);
     if (!parsed.ok) {
       await ctx.reply(parsed.error);
       await this.submissions.reportFailedAttempt(ctx, 'resource');
       return;
     }
+    await this.receive(ctx, parsed.data);
+  }
+
+  async receive(ctx: Context, data: ResourceInput) {
     if (!this.questions.isAdmin(ctx)) {
-      await this.submissions.submitResource(ctx, parsed.data);
+      await this.submissions.submitResource(ctx, data);
       return;
     }
     try {
       const created = await this.database.resource.create({
         data: {
-          category: parsed.data.category,
-          title: parsed.data.title,
-          url: parsed.data.url ?? null,
-          note: parsed.data.note ?? null,
+          category: data.category,
+          title: data.title,
+          url: data.url ?? null,
+          note: data.note ?? null,
         },
       });
       this.expectations.clear(ctx);
       await ctx.reply(
-        `✅ Saved resource #${created.id} under ${RESOURCE_CATEGORIES[parsed.data.category]}:\n${created.title}`,
+        `✅ Saved resource #${created.id} under ${RESOURCE_CATEGORIES[data.category]}:\n${created.title}`,
         Markup.inlineKeyboard([
           [
             Markup.button.callback(

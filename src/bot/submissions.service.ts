@@ -5,6 +5,7 @@ import { Context, Markup, Telegraf } from 'telegraf';
 import { DatabaseService } from '../database/database.service.js';
 import { ExpectationsService } from './expectations.service.js';
 import { AlertsService } from './alerts.service.js';
+import { CommunityService } from './community.service.js';
 import type { InterviewQuestionInput } from './utils/interview-question.js';
 import { mainKeyboard } from './utils/menu-buttons.js';
 import { CHANNEL_MENTION, escapeHtml } from './utils/post-text.js';
@@ -55,6 +56,7 @@ export class SubmissionsService {
     private readonly database: DatabaseService,
     private readonly expectations: ExpectationsService,
     private readonly alerts: AlertsService,
+    private readonly community: CommunityService,
   ) {
     this.adminId = Number(config.getOrThrow<string>('BOT_ADMIN_ID'));
   }
@@ -338,6 +340,7 @@ export class SubmissionsService {
               compensation: job.compensation ?? null,
               deadline: job.deadline ?? null,
               applyUrl: job.applyUrl ?? null,
+              postedAt: job.postedAt ? new Date(job.postedAt) : null,
               status: 'open',
               postedById: pending.submitterId ?? null,
             },
@@ -449,6 +452,8 @@ export class SubmissionsService {
             );
           });
       }
+
+      if (submitter) await this.community.askToShowName(submitter);
 
       if (result.createdResource) {
         await this.alerts.notifyNewResource(result.createdResource);
